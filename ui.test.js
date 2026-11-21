@@ -71,13 +71,14 @@ test('J2 toggle updates energy verification and its accessible state together', 
   const h = app(); h.node('j2-toggle').click(); assert.equal(h.node('j2-toggle').getAttribute('aria-checked'), 'true');
   assert.match(h.node('energy-sub').textContent, /J2 oblateness potential/); assert.equal(h.node('verification-status').textContent, 'Numerical checks passed');
 });
-test('all three exports create the requested files from the selected reference orbit', async () => {
+test('all four exports create the requested files from the selected reference orbit', async () => {
   const h = app(); h.document.querySelector('[data-mission="earth-mars-rendezvous"]').click();
-  h.node('download-gmat').click(); h.node('download-oem').click(); h.node('download-csv').click();
-  assert.deepEqual(h.document.downloads.map(d => d.name), ['orbitlab-mission.script', 'orbitlab-ephemeris.oem', 'orbitlab-trajectory.csv']);
+  h.node('download-gmat').click(); h.node('download-oem').click(); h.node('download-csv').click(); h.node('download-json').click();
+  assert.deepEqual(h.document.downloads.map(d => d.name), ['orbitlab-mission.script', 'orbitlab-ephemeris.oem', 'orbitlab-trajectory.csv', 'orbitlab-manifest.json']);
   const payloads = await Promise.all([...h.blobs.values()].map(blob => blob.text()));
   assert.match(payloads[0], /CentralBody = Sun/); assert.ok(!payloads[0].includes('Maneuver '));
   assert.match(payloads[1], /REF_FRAME\s+= ECLIPJ2000/); assert.ok(payloads[2].startsWith('epoch_utc,t_sec'));
+  assert.match(payloads[3], /"algorithm":"SHA-256"/);
   h.frame(1001); assert.equal(h.blobs.size, 0);
 });
 test('both themes remain operational when persistent storage is blocked', () => {
@@ -127,4 +128,24 @@ test('porkchop click commits a cell selection that keyboard arrows then move', (
   assert.notEqual(afterClick, before);
   h.event(hit(svg), 'keydown', { key: 'ArrowRight' });
   assert.notEqual(inspector.textContent, afterClick);
+});
+
+test('the manifest export emits deterministic hashed JSON for the selected reference orbit', async () => {
+  const h = app();
+  h.node('download-json').click();
+  assert.equal(h.document.downloads.at(-1).name, 'orbitlab-manifest.json');
+  const text = await [...h.blobs.values()].at(-1).text();
+  const manifest = JSON.parse(text);
+  const claimed = manifest.integrity.payloadSha256;
+  delete manifest.integrity;
+  assert.equal(h.sandbox.OrbitLab.sha256Hex(h.sandbox.OrbitLab.canonicalJson(manifest)), claimed);
+  assert.equal(manifest.mission.name, h.node('hero-mission').textContent);
+  assert.equal(manifest.transfer.type, 'hohmann');
+  h.node('download-json').click();
+  const second = await [...h.blobs.values()].at(-1).text();
+  assert.equal(second, text);
+  h.document.querySelector('[data-mission="bi-elliptic-deep-space"]').click();
+  h.node('download-json').click();
+  const third = JSON.parse(await [...h.blobs.values()].at(-1).text());
+  assert.equal(third.transfer.type, 'bi-elliptic');
 });

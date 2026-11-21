@@ -25,7 +25,7 @@ The verification strip recalculates Kepler residuals, Cartesian state reconstruc
 - Four numerical departure/flight grids with delta-v and C3 contours, live inspection and accessible data tables.
 - Fixed-step RK4 for comparison and adaptive Dormand-Prince RK45 for the interface. Position and velocity have separate absolute error scales.
 - Two-body and optional Earth J2 acceleration. Energy checks include the J2 potential instead of treating physical changes in Kepler energy as integrator error.
-- Reference orbit exports as a GMAT script, CCSDS 2.0 OEM and SI state CSV. The exported orbit is the inspected reference spacecraft; transfer arcs are a separate design comparison.
+- Reference orbit exports as a GMAT script, CCSDS 2.0 OEM, SI state CSV and a deterministic JSON mission manifest with an embedded SHA-256 integrity digest. The exported orbit is the inspected reference spacecraft; transfer arcs are a separate design comparison.
 
 ## Verified measurements
 
@@ -40,7 +40,7 @@ The verification strip recalculates Kepler residuals, Cartesian state reconstruc
 | Sun synchronous inclination | 98.207969664 degrees at 705 km |
 | Bi-elliptic tradeoff | 4,067.470682 m/s versus 4,112.020389 m/s for Hohmann; 1.083402% saving |
 
-These are deterministic calculations, not measured flight performance. Tests check analytic identities, independent integration and explicit tolerances. Last verified 2026-11-20.
+These are deterministic calculations, not measured flight performance. Tests check analytic identities, independent integration and explicit tolerances. Last verified 2026-11-21.
 
 ## Run and verify
 
@@ -52,7 +52,7 @@ Node.js 22 or newer is sufficient for the test runner:
 node --test --test-reporter=spec
 ```
 
-The suite has **178 passing tests**: 156 engine, regression and export checks, 19 DOM runtime checks, and three repository/content checks. DOM tests evaluate the actual HTML and scripts in a small browser contract fixture. They cover every bound control, all presets and windows, animation cleanup, keyboard inspection, letterboxed SVG coordinates, exports, J2 applicability and blocked browser storage.
+The suite has **201 passing tests**: 176 engine, regression and export checks, 20 DOM runtime checks, and five repository/content checks. DOM tests evaluate the actual HTML and scripts in a small browser contract fixture. They cover every bound control, all presets and windows, animation cleanup, keyboard inspection, letterboxed SVG coordinates, exports, J2 applicability and blocked browser storage.
 
 Syntax verification:
 

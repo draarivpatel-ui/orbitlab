@@ -259,9 +259,9 @@ test('Bi-elliptic with r2/r1 = 8 does not save delta v over Hohmann', () => {
   assert.equal(b.aboveCriticalRatio, false);
   assert.ok(b.radiusRatio < C.CRITICAL_BI_ELLIPTIC_RATIO);
 });
-test('Bi-elliptic critical ratio is 11.94 as documented', () => {
+test('Bi-elliptic critical ratio matches the limiting crossover near 11.9388', () => {
   const b = O.biEllipticTransfer(1e7, 1.2e8, 5e8, C.MU_EARTH);
-  close(b.criticalRatio, 11.94, 1e-12);
+  close(b.criticalRatio, 11.938766, 1e-12);
 });
 test('Bi-elliptic time of flight is the sum of two half periods', () => {
   const r1 = 7000000, r2 = 1.05e8, rb = 3.5e8;

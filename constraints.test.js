@@ -34,3 +34,23 @@ test('browser entry point has only local dependency files and unique identifiers
     assert.ok(!/^(?:https?:)?\/\//.test(src)); assert.ok(fs.existsSync(path.join(root, src)), src);
   }
 });
+test('index.html enforces a restrictive content security policy', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const match = html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]+)"/i);
+  assert.ok(match, 'CSP meta tag missing');
+  for (const directive of ["default-src 'none'", "script-src 'self'", "connect-src 'none'", "object-src 'none'", "base-uri 'none'", "form-action 'none'"]) {
+    assert.ok(match[1].includes(directive), `CSP missing ${directive}`);
+  }
+});
+test('shipped scripts avoid markup injection sinks and global single key shortcuts', () => {
+  for (const name of ['app.js', 'orbit.js']) {
+    const src = fs.readFileSync(path.join(root, name), 'utf8');
+    for (const sink of ['.innerHTML', '.outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'new Function']) {
+      assert.ok(!src.includes(sink), `${name} uses ${sink}`);
+    }
+    assert.ok(!/(doc|document|window)\.addEventListener\(['"]keydown['"]/.test(src),
+      `${name} binds a document level keydown handler (WCAG 2.1.4)`);
+    assert.ok(!/key\s*(?:===|!==)\s*'[a-zA-Z0-9]'/.test(src),
+      `${name} dispatches on a single character key (WCAG 2.1.4)`);
+  }
+});

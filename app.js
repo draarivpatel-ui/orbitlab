@@ -806,9 +806,11 @@
     var subEl = $('transfer-sub');
     if (subEl) {
       if (data.biElliptic) {
-        subEl.textContent = 'Bi-Elliptic (r2/r1 = ' + num(data.biElliptic.radiusRatio, 1) +
-          ' > 11.94): saves ' + num(data.biElliptic.savingsDv, 2) + ' m/s (' +
-          num(data.biElliptic.savingsPercent, 2) + '%) vs Hohmann';
+        var be = data.biElliptic;
+        subEl.textContent = 'Bi-Elliptic (r2/r1 = ' + num(be.radiusRatio, 1) +
+          ', asymptotic crossover ' + num(be.criticalRatio, 2) + '): ' +
+          (be.savingsDv >= 0 ? 'saves ' : 'costs ') + num(Math.abs(be.savingsDv), 2) +
+          ' m/s (' + num(Math.abs(be.savingsPercent), 2) + '%) vs Hohmann';
       } else {
         var rRatio = (data.hohmann.r2 || 1) / (data.hohmann.r1 || 1);
         subEl.textContent = 'Hohmann 2-burn raise (r2/r1 = ' + num(rRatio, 2) +
@@ -1563,6 +1565,36 @@
     });
     $('download-csv').addEventListener('click', function () {
       downloadFile('orbitlab-trajectory.csv', O.exportTrajectoryCsv(data.trajectory, { mu: data.preset.mu, epoch: '2026-11-08T00:00:00.000Z' }), 'text/csv');
+    });
+    $('download-json').addEventListener('click', function () {
+      var prop = data.propagation, transfer = null;
+      if (data.biElliptic) {
+        transfer = { type: 'bi-elliptic', dv1: data.biElliptic.dv1, dv2: data.biElliptic.dv2,
+          dv3: data.biElliptic.dv3, totalDv: data.biElliptic.totalDv,
+          savingsDv: data.biElliptic.savingsDv, criticalRatio: data.biElliptic.criticalRatio };
+      } else if (data.hohmann) {
+        transfer = { type: 'hohmann', dv1: data.hohmann.dv1, dv2: data.hohmann.dv2,
+          totalDv: data.hohmann.totalDv, timeOfFlightSec: data.hohmann.timeOfFlightSec };
+      }
+      var opt = data.porkchop && data.porkchop.optimal;
+      downloadFile('orbitlab-manifest.json', O.exportManifestJson({
+        name: data.preset.name,
+        mu: data.preset.mu,
+        elements: data.preset.elements,
+        epoch: '2026-11-08T00:00:00.000Z',
+        transfer: transfer,
+        window: opt ? {
+          preset: data.porkchop.preset, method: data.porkchop.method,
+          departureDay: opt.departureDay, timeOfFlightDay: opt.timeOfFlightDay,
+          totalDv: opt.totalDv, c3: opt.c3
+        } : null,
+        propagation: {
+          method: prop.method, steps: prop.steps, rejectedSteps: prop.rejectedSteps,
+          maxEnergyDrift: prop.maxEnergyDrift, j2: prop.j2,
+          raanDriftDegPerDay: prop.raanDriftDegPerDay,
+          argPeDriftDegPerDay: prop.argPeDriftDegPerDay
+        }
+      }), 'application/json');
     });
   }
 

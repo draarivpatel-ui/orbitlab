@@ -199,3 +199,200 @@ test('near-antipodal Lambert solutions close under forward propagation or fail h
   assert.equal(forced.converged, true);
   assert.ok(forced.endpointMiss / V.norm(r2) < 1e-6, `forced endpointMiss ${forced.endpointMiss}`);
 });
+
+test('self contained SHA-256 matches the platform digest for edge and unicode inputs', () => {
+  const crypto = require('node:crypto');
+  const inputs = ['', 'abc', 'a'.repeat(55), 'a'.repeat(56), 'a'.repeat(64), 'a'.repeat(65), 'a'.repeat(200),
+    'manifest {"nested": [1, 2]} payload', 'caf\u00e9 \u4e2d\u6587 \ud83d\ude80'];
+  for (const s of inputs) {
+    assert.equal(O.sha256Hex(s), crypto.createHash('sha256').update(s, 'utf8').digest('hex'), `input length ${s.length}`);
+  }
+});
+
+test('SHA-256 hashes unpaired surrogates as the UTF-8 replacement character', () => {
+  const crypto = require('node:crypto');
+  const inputs = ['lone\ud800', 'lone\udc00', 'x\ud800y\udc00', '\ud800\ud800', 'edge\udffftail'];
+  for (const s of inputs) {
+    assert.equal(O.sha256Hex(s), crypto.createHash('sha256').update(s, 'utf8').digest('hex'), JSON.stringify(s));
+  }
+});
+
+test('manifest serialization rejects cyclic structures without stack overflows', () => {
+  const cyclic = {}; cyclic.self = cyclic;
+  assert.throws(() => O.exportManifestJson({ transfer: cyclic }), /cycles/);
+  const shared = { k: 1 };
+  assert.equal(O.canonicalJson({ a: shared, b: [shared, shared] }), '{"a":{"k":1},"b":[{"k":1},{"k":1}]}');
+});
+
+test('mission manifests are deterministic and self verify their SHA-256 digest', () => {
+  const spec = {
+    name: 'Digest Check', elements: { a: 7000000, e: 0.1, i: 0.5 },
+    transfer: { type: 'hohmann', dv1: 2400, dv2: 1400, totalDv: 3800 },
+    window: { preset: 'leo-geo', method: 'lambert', departureDay: 0.3, timeOfFlightDay: 0.22, totalDv: 3857, c3: -2.1e7 },
+    propagation: { method: 'RK45', steps: 120, rejectedSteps: 4, maxEnergyDrift: 3e-11, j2: 0 }
+  };
+  const a = O.exportManifestJson(spec), b = O.exportManifestJson(spec);
+  assert.equal(a, b);
+  const parsed = JSON.parse(a), claimed = parsed.integrity.payloadSha256;
+  assert.match(claimed, /^[0-9a-f]{64}$/);
+  delete parsed.integrity;
+  assert.equal(O.sha256Hex(O.canonicalJson(parsed)), claimed);
+});
+
+test('manifest serialization fails closed on non finite or non plain values', () => {
+  assert.throws(() => O.exportManifestJson({ transfer: { dv: NaN } }), RangeError);
+  assert.throws(() => O.exportManifestJson({ window: { dv: Infinity } }), RangeError);
+  assert.throws(() => O.exportManifestJson({ propagation: { fn: function () { return 1; } } }), RangeError);
+  assert.throws(() => O.exportManifestJson({ epoch: 'not a date' }), RangeError);
+});
+
+test('the bi-elliptic crossover constant matches the remote apsis break even near 11.9388', () => {
+  const r1 = C.LEO_RADIUS;
+  const above = O.biEllipticTransfer(r1, 11.94 * r1, 1e7 * r1, C.MU_EARTH);
+  const below = O.biEllipticTransfer(r1, 11.9 * r1, 1e7 * r1, C.MU_EARTH);
+  assert.ok(above.beatsHohmann); assert.ok(!below.beatsHohmann);
+  assert.equal(above.aboveCriticalRatio, true); assert.equal(below.aboveCriticalRatio, false);
+  assert.ok(C.CRITICAL_BI_ELLIPTIC_RATIO > 11.93 && C.CRITICAL_BI_ELLIPTIC_RATIO < 11.94);
+});
+
+test('J2 secular rates carry the correct sign and vanish at the critical inclination', () => {
+  const a = C.R_EARTH + 705000;
+  assert.ok(O.j2DriftRates(a, 0.001, 28 * O.RAD).raanDriftDegPerDay < 0);
+  assert.ok(O.j2DriftRates(a, 0.001, 116 * O.RAD).raanDriftDegPerDay > 0);
+  const critical = O.j2DriftRates(a, 0.001, Math.acos(Math.sqrt(0.2)));
+  assert.ok(Math.abs(critical.argPeDriftDegPerDay) < 1e-9, `critical argPe rate ${critical.argPeDriftDegPerDay}`);
+  const solved = O.solveSunSyncInclination(a, 0.001);
+  relative(solved.raanDriftDegPerDay, C.SUN_SYNC_DRIFT_DEG_PER_DAY, 1e-9);
+});
+
+test('RK45 conserves specific angular momentum as well as energy', () => {
+  const el = O.PRESETS.find(p => p.id === 'leo-geo-comms'), s = O.elementsToState(el.elements, el.mu);
+  const p = O.propagateRK45(s.r, s.v, s.periodSec, { relativeTolerance: 1e-11 });
+  const h0 = V.cross(s.r, s.v);
+  const worst = Math.max(...p.points.map(pt => V.norm(V.sub(V.cross(pt.r, pt.v), h0)) / V.norm(h0)));
+  assert.ok(worst < 1e-9, `angular momentum drift ${worst}`);
+});
+
+test('CSV export cells hold only numeric constants and the ISO epoch', () => {
+  const s = O.elementsToState(orbit());
+  const prop = O.propagateRK45(s.r, s.v, 1200);
+  const csv = O.exportTrajectoryCsv(prop.points, { mu: C.MU_EARTH });
+  const rows = csv.trim().split('\n');
+  assert.equal(rows[0], 'epoch_utc,t_sec,t_day,x_m,y_m,z_m,vx_m_s,vy_m_s,vz_m_s,r_m,v_m_s,specific_energy_j_kg');
+  for (const row of rows.slice(1)) {
+    const cells = row.split(',');
+    assert.match(cells[0], /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?$/, 'epoch cell');
+    for (const cell of cells.slice(1)) {
+      assert.ok(Number.isFinite(Number(cell)) && cell !== '', `non constant cell ${cell}`);
+      assert.ok(!/[=+@\t\r\n]/.test(cell), `formula-unsafe cell ${cell}`);
+    }
+  }
+});
+
+test('exporters coerce hostile objects once and emit no injected lines', () => {
+  function shapeshifter(benign, hostile) {
+    const box = { calls: 0 };
+    box.toString = () => (++box.calls === 1 ? benign : hostile);
+    return box;
+  }
+  const single = O.exportGmatScript({ spacecraftName: shapeshifter('Ok', 'Evil;Create Propagator Pwned') });
+  assert.ok(single.includes('Create Spacecraft Ok;') && !single.includes('Pwned'), 'only the first coercion may be emitted');
+  assert.throws(() => O.exportGmatScript({ spacecraftName: shapeshifter('bad;name', 'stillBad') }), RangeError);
+  const safe = O.exportGmatScript({ spacecraftName: shapeshifter('LabSat', 'LabSat;Pwned'), frame: shapeshifter('EarthMJ2000Eq', 'EarthMJ2000Eq;Evil') });
+  assert.ok(!safe.includes('Pwned') && !safe.includes('Evil'), 'second coercion must never be emitted');
+  const st = { tSec: 0, r: [7000000, 0, 0], v: [0, 7500, 0] };
+  const oem = O.exportCcsdsOem([st], { objectName: shapeshifter('LABSAT', 'LABSAT\nINJECTED = 1') });
+  assert.ok(!oem.includes('INJECTED'), 'OEM metadata must use the coerced string');
+});
+
+test('OEM metadata rejects control characters, bad centers and unknown frames', () => {
+  const st = { tSec: 0, r: [7000000, 0, 0], v: [0, 7500, 0] };
+  for (const ch of ['\t', '\x0b', '\x0c', '\u2028', '\u2029', '\x00', '\x7f']) {
+    assert.throws(() => O.exportCcsdsOem([st], { objectName: 'a' + ch + 'b' }), RangeError, JSON.stringify(ch));
+  }
+  assert.throws(() => O.exportCcsdsOem([st], { centerName: 'earth' }), RangeError);
+  assert.throws(() => O.exportCcsdsOem([st], { refFrame: 'NOT_A_FRAME' }), RangeError);
+  const ok = O.exportCcsdsOem([st], { centerName: 'SUN', refFrame: 'EME2000' });
+  assert.match(ok, /CENTER_NAME          = SUN/);
+});
+
+test('GMAT export fails closed on collisions and negative durations', () => {
+  assert.throws(() => O.exportGmatScript({ spacecraftName: 'OrbitLabProp' }), RangeError);
+  assert.throws(() => O.exportGmatScript({ burns: [{ id: 'OrbitLabForce', dv1: 1 }] }), RangeError);
+  assert.throws(() => O.exportGmatScript({ burns: [{ id: 'X', dv1: 1 }, { id: 'X', dv1: 2 }] }), RangeError);
+  assert.throws(() => O.exportGmatScript({ dryMassKg: -1 }), RangeError);
+  assert.throws(() => O.exportGmatScript({ propagateSec: -5 }), RangeError);
+  const ok = O.exportGmatScript({ burns: [{ id: 'toString', dv1: 1 }] });
+  assert.match(ok, /Create ImpulsiveBurn toString;/);
+});
+
+test('CSV export fails closed on non finite states and bad inputs', () => {
+  const v = [0, 7500, 0];
+  assert.throws(() => O.exportTrajectoryCsv([{ tSec: 0, r: [0, 0, 0], v }]), RangeError);
+  assert.throws(() => O.exportTrajectoryCsv([{ tSec: 0, r: [7000000, 0, 0], v: [1e308, 1e308, 1e308] }]), RangeError);
+  assert.throws(() => O.exportTrajectoryCsv([{ tSec: 'soon', r: [7000000, 0, 0], v }]), RangeError);
+  assert.throws(() => O.exportTrajectoryCsv([{ tSec: NaN, r: [7000000, 0, 0], v }]), RangeError);
+  assert.throws(() => O.exportTrajectoryCsv(null), RangeError);
+  assert.throws(() => O.exportTrajectoryCsv('traj'), RangeError);
+  assert.throws(() => O.exportTrajectoryCsv([]), RangeError);
+});
+
+test('canonical JSON and SHA-256 fail closed on malformed structures', () => {
+  assert.throws(() => O.canonicalJson({ a: [1, , 3] }), RangeError);
+  assert.throws(() => O.canonicalJson({ d: new Date(0) }), RangeError);
+  assert.throws(() => O.canonicalJson({ m: new Map() }), RangeError);
+  assert.throws(() => O.canonicalJson({ n: new Number(5) }), RangeError);
+  assert.throws(() => O.sha256Hex(12345), TypeError);
+  assert.throws(() => O.formatEpoch(new Date('275760-01-01T00:00:00Z')), RangeError);
+  assert.equal(O.formatEpoch(new Date(Date.UTC(500, 0, 1))).slice(0, 5), '0500-');
+});
+
+test('Lambert rejects degenerate radii and non positive flight times', () => {
+  assert.throws(() => O.solveLambert([0, 0, 0], [8000000, 0, 0], 1000), RangeError);
+  assert.throws(() => O.solveLambert([7000000, 0, 0], [8000000, 0, 0], 0), RangeError);
+  assert.throws(() => O.solveLambert([7000000, 0, 0], [8000000, 0, 0], -500), RangeError);
+  assert.throws(() => O.solveLambert([7000000, 0, 0], [8000000, 0, 0], NaN), RangeError);
+  assert.throws(() => O.solveLambert([7000000, 0, 0], [8000000, 0, Infinity], 1000), RangeError);
+});
+
+test('extreme eccentricity propagation keeps energy and closes honestly', () => {
+  const s = O.elementsToState({ a: 40000000, e: 0.9, i: 0.4, raan: 0.3, argPe: 0.2, nu: 0 });
+  const p = O.propagateRK45(s.r, s.v, s.periodSec, { relativeTolerance: 1e-10 });
+  assert.ok(p.maxEnergyDrift < 1e-7);
+  assert.ok(miss(p.points.at(-1).r, s.r) / V.norm(s.r) < 1e-6);
+});
+
+test('a singular start fails closed instead of producing a NaN trajectory', () => {
+  assert.throws(() => O.propagateRK45([1, 0, 0], [0, 7000, 0], 100), RangeError);
+  assert.throws(() => O.propagateRK4([0, 0, 0], [0, 7000, 0], 100, 10), RangeError);
+  assert.throws(() => O.propagateRK45([7000000, 0, 0], [0, NaN, 0], 100), RangeError);
+});
+
+test('hyperbolic universal propagation agrees with RK45 on escape states', () => {
+  const s = O.elementsToState({ a: -70000000, e: 1.5, i: 0.3, raan: 0.2, argPe: 0.5, nu: 0.1 });
+  const p45 = O.propagateRK45(s.r, s.v, 30000, { relativeTolerance: 1e-11 });
+  const last = p45.points.at(-1);
+  const u = O.keplerPropagateUniversal(s.r, s.v, 30000, C.MU_EARTH);
+  assert.ok(u && u.converged, 'universal propagator must converge on an escape arc');
+  assert.ok(miss(u.r, last.r) / V.norm(last.r) < 1e-6);
+});
+
+test('universal propagation converges on multi revolution high eccentricity arcs', () => {
+  const s = O.elementsToState({ a: 4e7, e: 0.999, i: 0.4, raan: 0.3, argPe: 0.2, nu: 0 });
+  const r0 = V.norm(s.r), v0 = V.norm(s.v);
+  for (let n = 1; n <= 20; n++) {
+    const u = O.keplerPropagateUniversal(s.r, s.v, n * s.periodSec, C.MU_EARTH);
+    assert.ok(u && u.converged, `null result at ${n} periods`);
+    const err = Math.max(miss(u.r, s.r) / r0, miss(u.v, s.v) / v0);
+    assert.ok(err < 1e-4, `closure drift ${err} at ${n} periods`);
+  }
+  assert.equal(O.keplerPropagateUniversal(s.r, s.v, 1.05 * s.periodSec, C.MU_EARTH, true), null,
+    'single revolution must still fail honestly beyond one period');
+});
+
+test('finite remote apsis crossover differs from the asymptotic critical ratio', () => {
+  const b = O.biEllipticTransfer(7000000, 9.1e7, 1.12e8, C.MU_EARTH);
+  assert.equal(b.aboveCriticalRatio, true, 'r2/r1 = 13 exceeds the asymptotic ratio');
+  assert.equal(b.beatsHohmann, false, 'finite rb crossover sits above the asymptote');
+  assert.ok(b.savingsDv < 0);
+});

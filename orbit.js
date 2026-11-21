@@ -33,7 +33,7 @@
     TROPICAL_YEAR_DAYS: 365.2421897,
     SUN_MEAN_MOTION_RAD_S: TAU / (365.2421897 * 86400),
     SUN_SYNC_DRIFT_DEG_PER_DAY: 0.9856,
-    CRITICAL_BI_ELLIPTIC_RATIO: 11.94
+    CRITICAL_BI_ELLIPTIC_RATIO: 11.938766
   });
 
   function num(value, fallback) {
@@ -354,6 +354,9 @@
       savingsDv: hohmann.totalDv - totalDv,
       savingsPercent: hohmann.totalDv > 0 ? 100 * (hohmann.totalDv - totalDv) / hohmann.totalDv : 0,
       radiusRatio: ratio,
+      /* criticalRatio is the rb -> infinity crossover asymptote; at a finite
+       * remote apsis the true crossover sits higher, so beatsHohmann is the
+       * authoritative comparison. */
       criticalRatio: CONSTANTS.CRITICAL_BI_ELLIPTIC_RATIO,
       aboveCriticalRatio: ratio > CONSTANTS.CRITICAL_BI_ELLIPTIC_RATIO,
       beatsHohmann: totalDv < hohmann.totalDv,
@@ -416,29 +419,71 @@
     if (dtSec === 0) return { r: r0v.slice(), v: v0v.slice(), converged: true };
     var alpha = 2 / r0 - dot(v0v, v0v) / mu;
     var rv0 = dot(r0v, v0v) / sqrtMu;
-    var x = (typeof chiSeed === 'number' && isFinite(chiSeed)) ? chiSeed
+    var x0 = (typeof chiSeed === 'number' && isFinite(chiSeed)) ? chiSeed
       : (Math.abs(alpha) > 1e-12 ? sqrtMu * alpha * dtSec : sqrtMu * dtSec / r0);
     if (alpha < -1e-12 && chiSeed === undefined) {
       var aHyp = 1 / alpha;
       var arg = (-2 * mu * alpha * dtSec) /
         (rv0 + Math.sign(dtSec) * Math.sqrt(-mu * aHyp) * (1 - r0 * alpha));
-      if (arg > 0) x = Math.sign(dtSec) * Math.sqrt(-aHyp) * Math.log(arg);
+      if (arg > 0) x0 = Math.sign(dtSec) * Math.sqrt(-aHyp) * Math.log(arg);
     }
     var chiMax = singleRevolution && alpha > 0 ? TAU / Math.sqrt(alpha) * 1.02 : Infinity;
-    var ok = false, cs = null, z = 0, fResid = Infinity;
-    for (var i = 0; i < 60; i++) {
-      z = alpha * x * x;
-      cs = stumpff(z);
-      fResid = rv0 * x * x * cs.C + x * x * x * cs.S + r0 * x * (1 - z * cs.S) - sqrtMu * dtSec;
-      var fp = rv0 * x * (1 - z * cs.S) + x * x * cs.C + r0 * (1 - z * cs.C);
-      if (!isFinite(fResid) || !isFinite(fp) || fp === 0) break;
-      var next = x - fResid / fp;
-      if (!isFinite(next)) break;
-      if (Math.abs(next) > chiMax) next = Math.sign(next) * chiMax;
-      if (Math.abs(next - x) < 1e-13 * Math.max(1, Math.abs(x))) { x = next; ok = true; break; }
-      x = next;
+
+    function residual(xv) {
+      var zv = alpha * xv * xv, c2 = stumpff(zv);
+      return {
+        z: zv, cs: c2,
+        F: rv0 * xv * xv * c2.C + xv * xv * xv * c2.S + r0 * xv * (1 - zv * c2.S) - sqrtMu * dtSec
+      };
     }
-    if (!ok || !cs || Math.abs(fResid) / sqrtMu > 1e-9 * Math.abs(dtSec) + 1e-6) return null;
+    function newtonFrom(seed) {
+      var x = seed;
+      for (var i = 0; i < 60; i++) {
+        var ev = residual(x);
+        var fp = rv0 * x * (1 - ev.z * ev.cs.S) + x * x * ev.cs.C + r0 * (1 - ev.z * ev.cs.C);
+        if (!isFinite(ev.F) || !isFinite(fp) || fp === 0) return null;
+        var next = x - ev.F / fp;
+        if (!isFinite(next)) return null;
+        if (Math.abs(next) > chiMax) next = Math.sign(next) * chiMax;
+        if (Math.abs(next - x) < 1e-13 * Math.max(1, Math.abs(x))) return next;
+        x = next;
+      }
+      return null;
+    }
+    var x = null;
+    var seeds = [x0, x0 * 0.9, x0 * 1.1, x0 * 0.75, x0 * 1.25, x0 * 0.5, x0 * 2, x0 * 0.2, x0 * 5];
+    for (var s = 0; s < seeds.length; s++) {
+      x = newtonFrom(seeds[s]);
+      if (x !== null) break;
+    }
+    if (x === null) {
+      /* Monotone fallback: the universal time equation is strictly increasing
+       * in chi while r(chi) > 0, so a growing bracket plus bisection reaches
+       * the unique root whenever Newton leaves the initial guess basin. */
+      var dir = Math.sign(dtSec);
+      var span = Math.max(Math.abs(x0), Math.abs(sqrtMu * dtSec / r0), 1e-6);
+      var lo = dir > 0 ? 0 : -span, hi = dir > 0 ? span : 0;
+      var bracketed = false;
+      for (var k = 0; k < 200; k++) {
+        var edge = dir > 0 ? hi : lo;
+        var fEdge = residual(edge).F;
+        if (dir > 0 ? !(fEdge <= 0) : !(fEdge >= 0)) { bracketed = true; break; }
+        if (Math.abs(edge) >= chiMax) return null;
+        edge = edge * 2;
+        if (Math.abs(edge) > chiMax) edge = Math.sign(edge) * chiMax;
+        if (!isFinite(edge)) return null;
+        if (dir > 0) hi = edge; else lo = edge;
+      }
+      if (!bracketed) return null;
+      for (var m = 0; m < 200; m++) {
+        var mid = (lo + hi) / 2;
+        if (mid === lo || mid === hi || hi - lo <= 1e-13 * Math.max(1, Math.abs(mid))) { x = mid; break; }
+        if (residual(mid).F > 0) hi = mid; else lo = mid;
+      }
+      if (x === null) x = (lo + hi) / 2;
+    }
+    var solved = residual(x), fResid = solved.F, z = solved.z, cs = solved.cs;
+    if (!isFinite(fResid) || Math.abs(fResid) / sqrtMu > 1e-9 * Math.abs(dtSec) + 1e-6) return null;
     var f2 = 1 - x * x * cs.C / r0;
     var g = dtSec - x * x * x * cs.S / sqrtMu;
     var r = add(scale(r0v, f2), scale(v0v, g));
@@ -1115,19 +1160,161 @@
     };
   }
 
+  /* Self contained SHA-256 so export integrity checks work offline,
+   * without a secure context and without external dependencies. */
+  function sha256Hex(text) {
+    if (typeof text !== 'string') throw new TypeError('sha256Hex input must be a string.');
+    var K = [
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+    ];
+    var bytes = [];
+    for (var i = 0; i < text.length; i++) {
+      var code = text.charCodeAt(i);
+      if (code < 0x80) bytes.push(code);
+      else if (code < 0x800) { bytes.push(0xc0 | (code >> 6), 0x80 | (code & 63)); }
+      else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length &&
+          text.charCodeAt(i + 1) >= 0xdc00 && text.charCodeAt(i + 1) <= 0xdfff) {
+        code = 0x10000 + ((code & 0x3ff) << 10) + (text.charCodeAt(++i) & 0x3ff);
+        bytes.push(0xf0 | (code >> 18), 0x80 | ((code >> 12) & 63), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
+      } else if (code >= 0xd800 && code <= 0xdfff) {
+        bytes.push(0xef, 0xbf, 0xbd);
+      } else bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
+    }
+    var bitLen = bytes.length * 8;
+    bytes.push(0x80);
+    while (bytes.length % 64 !== 56) bytes.push(0);
+    for (var b = 7; b >= 0; b--) bytes.push((bitLen / Math.pow(2, b * 8)) & 0xff);
+    var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    var w = new Array(64);
+    for (var off = 0; off < bytes.length; off += 64) {
+      for (var t = 0; t < 16; t++) {
+        w[t] = ((bytes[off + t * 4] << 24) | (bytes[off + t * 4 + 1] << 16) |
+          (bytes[off + t * 4 + 2] << 8) | bytes[off + t * 4 + 3]) >>> 0;
+      }
+      for (t = 16; t < 64; t++) {
+        var s0 = (((w[t - 15] >>> 7) | (w[t - 15] << 25)) ^ ((w[t - 15] >>> 18) | (w[t - 15] << 14)) ^ (w[t - 15] >>> 3)) >>> 0;
+        var s1 = (((w[t - 2] >>> 17) | (w[t - 2] << 15)) ^ ((w[t - 2] >>> 19) | (w[t - 2] << 13)) ^ (w[t - 2] >>> 10)) >>> 0;
+        w[t] = (w[t - 16] + s0 + w[t - 7] + s1) >>> 0;
+      }
+      var a = H[0], bb = H[1], cc = H[2], dd = H[3], ee = H[4], ff = H[5], gg = H[6], hh = H[7];
+      for (t = 0; t < 64; t++) {
+        var S1 = (((ee >>> 6) | (ee << 26)) ^ ((ee >>> 11) | (ee << 21)) ^ ((ee >>> 25) | (ee << 7))) >>> 0;
+        var ch = ((ee & ff) ^ (~ee & gg)) >>> 0;
+        var t1 = (hh + S1 + ch + K[t] + w[t]) >>> 0;
+        var S0 = (((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10))) >>> 0;
+        var maj = ((a & bb) ^ (a & cc) ^ (bb & cc)) >>> 0;
+        var t2 = (S0 + maj) >>> 0;
+        hh = gg; gg = ff; ff = ee; ee = (dd + t1) >>> 0;
+        dd = cc; cc = bb; bb = a; a = (t1 + t2) >>> 0;
+      }
+      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + bb) >>> 0; H[2] = (H[2] + cc) >>> 0; H[3] = (H[3] + dd) >>> 0;
+      H[4] = (H[4] + ee) >>> 0; H[5] = (H[5] + ff) >>> 0; H[6] = (H[6] + gg) >>> 0; H[7] = (H[7] + hh) >>> 0;
+    }
+    return H.map(function (v) { return ('0000000' + v.toString(16)).slice(-8); }).join('');
+  }
+
+  /* Deterministic JSON: sorted object keys, strict finite numbers only. */
+  function canonicalJson(value) {
+    var path = [];
+    function encode(v) {
+      if (v === null) return 'null';
+      if (typeof v === 'number') {
+        if (!isFinite(v)) throw new RangeError('Manifest numbers must be finite.');
+        return JSON.stringify(v);
+      }
+      if (typeof v === 'boolean') return v ? 'true' : 'false';
+      if (typeof v === 'string') return JSON.stringify(v);
+      if (Array.isArray(v)) {
+        if (path.indexOf(v) !== -1) throw new RangeError('Manifest values must not contain cycles.');
+        path.push(v);
+        var cells = [];
+        for (var j = 0; j < v.length; j++) cells.push(encode(v[j]));
+        path.pop();
+        return '[' + cells.join(',') + ']';
+      }
+      if (typeof v === 'object') {
+        var proto = Object.getPrototypeOf(v);
+        if (proto !== null && Object.getPrototypeOf(proto) !== null)
+          throw new RangeError('Manifest values must be plain data.');
+        if (path.indexOf(v) !== -1) throw new RangeError('Manifest values must not contain cycles.');
+        path.push(v);
+        var body = '{' + Object.keys(v).sort().map(function (k) {
+          var item = v[k];
+          if (item === undefined || typeof item === 'function')
+            throw new RangeError('Manifest values must be plain data.');
+          return JSON.stringify(k) + ':' + encode(item);
+        }).join(',') + '}';
+        path.pop();
+        return body;
+      }
+      throw new RangeError('Manifest values must be plain data.');
+    }
+    return encode(value);
+  }
+
+  /* Deterministic mission manifest with an embedded SHA-256 integrity digest.
+   * Excludes wall clock fields so two exports of the same state are identical. */
+  function exportManifestJson(mission) {
+    mission = mission || {};
+    var name = mission.name || 'OrbitLab Mission';
+    var epoch = formatEpoch(mission.epoch || '2026-11-08T00:00:00.000Z');
+    var mu = gravityParameter(mission.mu);
+    var el = mission.elements || { a: CONSTANTS.LEO_RADIUS, e: 0, i: 0, raan: 0, argPe: 0, nu: 0 };
+    var state = elementsToState(el, mu);
+    var sel = state.elements;
+    var center = mission.center || (mu === CONSTANTS.MU_SUN ? 'Sun' : 'Earth');
+    var payload = {
+      document: 'orbitlab-mission-manifest',
+      generator: 'OrbitLab ' + API.version,
+      epochUtc: epoch,
+      mission: { name: String(name).replace(/[\r\n]/g, ' '), center: center, mu: mu },
+      elements: {
+        semiMajorAxisM: sel.a, eccentricity: sel.e, inclinationDeg: sel.i * DEG,
+        raanDeg: sel.raan * DEG, argPeriapsisDeg: sel.argPe * DEG, trueAnomalyDeg: sel.nu * DEG
+      },
+      derived: {
+        periodSec: state.periodSec, periapsisRadiusM: state.periapsisRadius,
+        apoapsisRadiusM: state.apoapsisRadius, specificEnergyJKg: state.specificEnergy,
+        angularMomentumM2S: state.hMagnitude
+      },
+      transfer: mission.transfer === undefined ? null : mission.transfer,
+      window: mission.window === undefined ? null : mission.window,
+      propagation: mission.propagation === undefined ? null : mission.propagation
+    };
+    var body = canonicalJson(payload);
+    payload.integrity = {
+      algorithm: 'SHA-256',
+      canonicalization: 'utf8-sorted-keys',
+      payloadSha256: sha256Hex(body)
+    };
+    return canonicalJson(payload) + '\n';
+  }
+
   function pad(value, width) { return String(value).padStart(width, '0'); }
-  function formatEpoch(date) {
+  function checkedEpochDate(date) {
     var d = (date instanceof Date) ? date : new Date(date);
     if (!isFinite(d.getTime())) throw new RangeError('Epoch must be a valid UTC date.');
-    return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1, 2) + '-' +
+    var year = d.getUTCFullYear();
+    if (!(year >= 1 && year <= 9999)) throw new RangeError('Epoch year must be within 1 and 9999.');
+    return d;
+  }
+  function formatEpoch(date) {
+    var d = checkedEpochDate(date);
+    return pad(d.getUTCFullYear(), 4) + '-' + pad(d.getUTCMonth() + 1, 2) + '-' +
       pad(d.getUTCDate(), 2) + 'T' + pad(d.getUTCHours(), 2) + ':' +
       pad(d.getUTCMinutes(), 2) + ':' + pad(d.getUTCSeconds(), 2) + '.' +
       pad(d.getUTCMilliseconds(), 3);
   }
   function formatGmatEpoch(date) {
     var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    var d = (date instanceof Date) ? date : new Date(date);
-    if (!isFinite(d.getTime())) throw new RangeError('Epoch must be a valid UTC date.');
+    var d = checkedEpochDate(date);
     return pad(d.getUTCDate(), 2) + ' ' + months[d.getUTCMonth()] + ' ' + d.getUTCFullYear() +
       ' ' + pad(d.getUTCHours(), 2) + ':' + pad(d.getUTCMinutes(), 2) + ':' +
       pad(d.getUTCSeconds(), 2) + '.' + pad(d.getUTCMilliseconds(), 3);
@@ -1149,18 +1336,27 @@
     var center = mission.center || (mu === CONSTANTS.MU_SUN ? 'Sun' : 'Earth');
     var frame = mission.frame || (mu === CONSTANTS.MU_SUN ? 'SunMJ2000Ec' : 'EarthMJ2000Eq');
     function identifier(value) {
-      if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(value)) throw new RangeError('GMAT identifiers must be simple names.');
-      return value;
+      var s = String(value);
+      if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(s)) throw new RangeError('GMAT identifiers must be simple names.');
+      return s;
     }
-    identifier(frame);
+    frame = identifier(frame);
     var sc = identifier(mission.spacecraftName || 'OrbitLabSat');
+    var reserved = Object.create(null);
+    reserved.OrbitLabProp = true; reserved.OrbitLabForce = true; reserved.OrbitLabView = true;
+    if (reserved[sc]) throw new RangeError('GMAT spacecraft name collides with a generated resource.');
+    reserved[sc] = true;
     el = elementsToState(el, mu).elements;
     if (!['Earth', 'Sun', 'Moon'].includes(center)) throw new RangeError('Unsupported export center.');
+    var dryMass = num(mission.dryMassKg, 850);
+    if (dryMass < 0) throw new RangeError('Dry mass must be non negative.');
+    var missionPropSec = num(mission.propagateSec, 5400);
+    if (missionPropSec < 0) throw new RangeError('Propagation duration must be non negative.');
     var burnList = Array.isArray(mission.burns) ? mission.burns : [];
     var lines = [
       '%----------------------------------------',
       '% OrbitLab generated GMAT mission script',
-      '% Mission: ' + String(name).replace(/[\r\n]/g, ' '),
+      '% Mission: ' + String(name).replace(/[\x00-\x1f\x7f\u2028\u2029]/g, ' '),
       '% Epoch: ' + formatEpoch(epoch),
       '%----------------------------------------',
       '',
@@ -1179,11 +1375,13 @@
       'GMAT ' + sc + '.RAAN = ' + (el.raan * DEG).toFixed(6) + ';',
       'GMAT ' + sc + '.AOP = ' + (el.argPe * DEG).toFixed(6) + ';',
       'GMAT ' + sc + '.TA = ' + (el.nu * DEG).toFixed(6) + ';',
-      'GMAT ' + sc + '.DryMass = ' + Number(num(mission.dryMassKg, 850)).toFixed(3) + ';',
+      'GMAT ' + sc + '.DryMass = ' + Number(dryMass).toFixed(3) + ';',
       ''
     ];
     burnList.forEach(function (burn, i) {
       var id = identifier(burn.id || ('Burn' + (i + 1)));
+      if (reserved[id]) throw new RangeError('GMAT burn name collides with a generated resource.');
+      reserved[id] = true;
       lines.push('Create ImpulsiveBurn ' + id + ';');
       lines.push('GMAT ' + id + '.CoordinateSystem = Local;');
       lines.push('GMAT ' + id + '.Origin = ' + center + ';');
@@ -1226,7 +1424,7 @@
     });
     if (!burnList.length) {
       lines.push('Propagate OrbitLabProp(' + sc + ') { ' + sc + '.ElapsedSecs = ' +
-        Number(num(mission.propagateSec, 5400)).toFixed(1) + ' };');
+        Number(missionPropSec).toFixed(1) + ' };');
     }
     lines.push('');
     return lines.join('\n');
@@ -1238,13 +1436,18 @@
     meta = meta || {};
     var epoch0 = meta.epoch || '2026-11-08T00:00:00.000Z';
     var base = new Date(epoch0).getTime();
-    var objectName = meta.objectName || 'ORBITLAB SAT';
-    var objectId = meta.objectId || '2026-001A';
-    var center = meta.centerName || (num(meta.mu, CONSTANTS.MU_EARTH) === CONSTANTS.MU_SUN ? 'SUN' : 'EARTH');
-    var frame = meta.refFrame || (center === 'SUN' ? 'EME2000' : 'ICRF');
-    [objectName, objectId, center, frame, meta.originator || 'ORBITLAB'].forEach(function (v) {
-      if (/[\r\n]/.test(v)) throw new RangeError('OEM metadata must fit on one line.');
+    var objectName = String(meta.objectName || 'ORBITLAB SAT');
+    var objectId = String(meta.objectId || '2026-001A');
+    var center = String(meta.centerName || (num(meta.mu, CONSTANTS.MU_EARTH) === CONSTANTS.MU_SUN ? 'SUN' : 'EARTH'));
+    var frame = String(meta.refFrame || (center === 'SUN' ? 'EME2000' : 'ICRF'));
+    var originator = String(meta.originator || 'ORBITLAB');
+    [objectName, objectId, center, frame, originator].forEach(function (v) {
+      if (/[\x00-\x1f\x7f\u2028\u2029]/.test(v)) throw new RangeError('OEM metadata must be a single safe line.');
     });
+    if (!/^(EARTH|SUN|MOON|MARS|VENUS|SSB)$/.test(center))
+      throw new RangeError('OEM center name must be a supported central body.');
+    if (!/^(EME2000|ICRF|J2000|ECLIPJ2000|TEME|GCRF|ITRF2000|M50IAU2000|TDRSS)$/.test(frame))
+      throw new RangeError('OEM reference frame must be a supported inertial frame.');
     var previous = -Infinity;
     trajectory.forEach(function (p, i) {
       vec(p.r); vec(p.v);
@@ -1256,7 +1459,7 @@
     var lines = [
       'CCSDS_OEM_VERS = 2.0',
       'CREATION_DATE = ' + formatEpoch(new Date()).replace(/\.\d{3}$/, ''),
-      'ORIGINATOR = ' + (meta.originator || 'ORBITLAB'),
+      'ORIGINATOR = ' + originator,
       '',
       'META_START',
       'OBJECT_NAME          = ' + objectName,
@@ -1281,20 +1484,23 @@
   }
 
   function exportTrajectoryCsv(trajectory, meta) {
+    if (!Array.isArray(trajectory) || trajectory.length === 0) throw new RangeError('Trajectory needs at least one state.');
     meta = meta || {};
     var header = 'epoch_utc,t_sec,t_day,x_m,y_m,z_m,vx_m_s,vy_m_s,vz_m_s,r_m,v_m_s,specific_energy_j_kg';
     var mu = gravityParameter(meta.mu);
     var rows = [header];
-    (trajectory || []).forEach(function (p, i) {
-      var t = num(p.tSec, i);
+    trajectory.forEach(function (p, i) {
+      var t = optional(p.tSec, i, 'Ephemeris time');
       var r = vec(p.r), v = vec(p.v);
       var epoch = p.epoch ? formatEpoch(p.epoch) : formatEpoch(new Date(meta.epoch || '2026-11-08T00:00:00.000Z').getTime() + t * 1000);
-      var energy = p.energy !== undefined ? finiteInput(p.energy, 'Trajectory energy') : dot(v, v) / 2 - mu / norm(r);
+      var rMag = norm(r), vMag = norm(v);
+      var energy = p.energy !== undefined ? finiteInput(p.energy, 'Trajectory energy') : dot(v, v) / 2 - mu / rMag;
+      if (!isFinite(rMag) || !isFinite(vMag) || !isFinite(energy)) throw new RangeError('Trajectory state magnitudes must be finite.');
       rows.push([
         epoch, t.toFixed(6), (t / CONSTANTS.DAY).toFixed(9),
         r[0].toFixed(6), r[1].toFixed(6), r[2].toFixed(6),
         v[0].toFixed(9), v[1].toFixed(9), v[2].toFixed(9),
-        norm(r).toFixed(6), norm(v).toFixed(9), energy.toFixed(6)
+        rMag.toFixed(6), vMag.toFixed(9), energy.toFixed(6)
       ].join(','));
     });
     return rows.join('\n') + '\n';
@@ -1414,6 +1620,7 @@
       norm: norm, normalize: normalize, matVec: matVec, pqwToIjkMatrix: pqwToIjkMatrix
     },
     solveKepler: solveKepler,
+    keplerPropagateUniversal: keplerPropagateUniversal,
     elementsToState: elementsToState,
     stateToElements: stateToElements,
     hohmannTransfer: hohmannTransfer,
@@ -1431,6 +1638,9 @@
     exportGmatScript: exportGmatScript,
     exportCcsdsOem: exportCcsdsOem,
     exportTrajectoryCsv: exportTrajectoryCsv,
+    exportManifestJson: exportManifestJson,
+    canonicalJson: canonicalJson,
+    sha256Hex: sha256Hex,
     formatEpoch: formatEpoch
   };
 

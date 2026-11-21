@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="dark light">
 <meta name="description" content="OrbitLab: offline astrodynamics and trajectory analysis console for Keplerian orbits, Hohmann and bi-elliptic transfers, universal-variable Lambert porkchop contours, adaptive RK45 J2 propagation, and NASA GMAT / CCSDS OEM exports.">
 <meta name="theme-color" content="#0c0f12">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'none'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>OrbitLab | Astrodynamics &amp; Trajectory Analysis Console</title>
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="stylesheet" href="style.css">
@@ -121,6 +122,7 @@
         <button id="download-gmat" class="console-button" type="button">Reference .script</button>
         <button id="download-oem" class="console-button" type="button">Reference .oem</button>
         <button id="download-csv" class="console-button" type="button">Reference .csv</button>
+        <button id="download-json" class="console-button" type="button">Manifest .json</button>
       </div>
     </div>
   </section>
@@ -186,7 +188,7 @@
         <svg id="transfer-svg" class="viz-svg" viewBox="0 0 440 270" role="img" aria-labelledby="transfer-title transfer-desc" preserveAspectRatio="xMidYMid meet">
           <desc id="transfer-desc">Horizontal technical bars showing the delta-v magnitude and share of each maneuver burn.</desc>
         </svg>
-        <p class="chart-caption" id="transfer-sub">Impulsive delta-v budget and Hohmann vs. Bi-Elliptic crossover check (r2/r1 = 11.94)</p>
+        <p class="chart-caption" id="transfer-sub">Impulsive delta-v budget and Hohmann vs. Bi-Elliptic crossover check (r2/r1 near 11.94)</p>
         <div id="transfer-tooltip" class="tooltip" role="status" aria-live="polite" hidden></div>
       </div>
       <details class="table-twin">
