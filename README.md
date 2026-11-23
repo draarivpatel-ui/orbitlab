@@ -26,6 +26,8 @@ The verification strip recalculates Kepler residuals, Cartesian state reconstruc
 - Fixed-step RK4 for comparison and adaptive Dormand-Prince RK45 for the interface. Position and velocity have separate absolute error scales.
 - Two-body and optional Earth J2 acceleration. Energy checks include the J2 potential instead of treating physical changes in Kepler energy as integrator error.
 - Reference orbit exports as a GMAT script, CCSDS 2.0 OEM, SI state CSV and a deterministic JSON mission manifest with an embedded SHA-256 integrity digest. The exported orbit is the inspected reference spacecraft; transfer arcs are a separate design comparison.
+- A transfer and propulsion laboratory (`transferlab.js` + `lab.js`): Hohmann versus finite-apsis bi-elliptic comparison with a numerically solved crossover near r2/r1 = 11.9388 (the rb to infinity asymptote), plane-change cost, Tsiolkovsky mass ratio and propellant fraction, five mission presets, normalized delta-v curves over r2/r1 = 1.5 to 25, and a scaled transfer-ellipse view.
+- Checksummed mission audits exported as JSON, CSV or Markdown. The embedded SHA-256 is an unkeyed tamper-detection digest, not a signature; CSV cells are escaped against spreadsheet formula injection. Comparator state round-trips through a strict `#orb=` URL hash, and a "Run self-tests" panel executes the physics and integrity checks live in the page.
 
 ## Verified measurements
 
@@ -52,12 +54,12 @@ Node.js 22 or newer is sufficient for the test runner:
 node --test --test-reporter=spec
 ```
 
-The suite has **201 passing tests**: 176 engine, regression and export checks, 20 DOM runtime checks, and five repository/content checks. DOM tests evaluate the actual HTML and scripts in a small browser contract fixture. They cover every bound control, all presets and windows, animation cleanup, keyboard inspection, letterboxed SVG coordinates, exports, J2 applicability and blocked browser storage.
+The suite has **384 passing tests**: 176 engine, regression and export checks, 72 DOM runtime checks, 131 transfer-lab engine checks, and five repository/content checks. DOM tests evaluate the actual HTML and scripts in a small browser contract fixture. They cover every bound control, all presets and windows, animation cleanup, keyboard inspection, letterboxed SVG coordinates, exports, J2 applicability and blocked browser storage. `tests/browser-audit.cjs` additionally drives headless Chromium over CDP (no dependencies, not part of `node --test`) to confirm zero console errors, zero page exceptions, zero external requests and zero horizontal overflow at desktop and mobile viewports.
 
 Syntax verification:
 
 ```sh
-for file in orbit.js app.js test.js regressions.test.js ui.test.js constraints.test.js tests/dom-harness.cjs; do node --check "$file" || exit 1; done
+for file in orbit.js app.js transferlab.js lab.js test.js regressions.test.js ui.test.js constraints.test.js transferlab.test.js lab.test.js tests/dom-harness.cjs tests/browser-audit.cjs; do node --check "$file" || exit 1; done
 ```
 
 ## Engine API
@@ -80,14 +82,20 @@ All internal units are meters, seconds, meters/second, kilograms and radians. Ex
 | File | Role |
 | --- | --- |
 | `orbit.js` | Shared UMD computation kernel |
+| `transferlab.js` | Transfer and propulsion comparator kernel (Hohmann, bi-elliptic, Tsiolkovsky, SHA-256 audits, bookmark codec, self-tests) |
 | `app.js` | Mission controls, numerical evidence, SVG plots, inspection and exports |
+| `lab.js` | Comparator controls, normalized delta-v chart, transfer geometry, audit and bookmark UI |
 | `index.html`, `style.css` | Responsive workbench and two themes |
 | `test.js`, `regressions.test.js` | Analytic, numerical and export tests |
-| `ui.test.js`, `tests/dom-harness.cjs` | Shipped-script DOM runtime verification |
+| `transferlab.test.js` | Transfer-lab engine identities, validation, missions and export checks |
+| `ui.test.js`, `lab.test.js`, `tests/dom-harness.cjs` | Shipped-script DOM runtime verification |
+| `tests/browser-audit.cjs` | Headless Chromium CDP audit (manual run, needs a Chromium binary) |
 | `constraints.test.js` | Repository text, identifiers and local asset checks |
 | `DEVPOST_UPGRADE.md` | Submission copy based on reproduced behavior |
 
 ## Modeling scope
+
+The transfer laboratory assumes coplanar circular two-body orbits and impulsive burns (patched-conic idealization). There is no J2, atmospheric drag, third-body perturbation or finite thrust in that section. The 11.94 crossover is the asymptote as the remote apsis goes to infinity; a finite apsis raises the true crossover, which the engine solves numerically for the selected geometry.
 
 Launch windows use circular ephemerides and point-mass transfers, with target inclinations included. J2 is available for Earth reference orbits. There is no atmospheric drag, launch ascent, finite thrust, collision avoidance or flight certification. Exactly antipodal Lambert endpoints use an apsidal half-period solution only when its time matches; same-direction collinear geometry fails explicitly. The optional calibrated analytic grid remains a labeled approximation.
 

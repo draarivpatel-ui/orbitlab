@@ -125,10 +125,21 @@ function boot(repo, scripts, options = {}) {
   parseHTML(fs.readFileSync(path.join(repo, 'index.html'), 'utf8'), document);
   document.documentElement = document.querySelector('html'); document.body = document.querySelector('body');
   let now = 0, serial = 0; const rafs = new Map(), timers = new Map(), storage = new Map(), blobs = new Map(), errors = [], observers = [];
+  const location = {
+    hash: options.hash || '',
+    href: 'https://orbitlab.test/',
+    assign() {}, replace() {}
+  };
+  const history = {
+    replaceState: (s, t, url) => { if (typeof url === 'string' && url.includes('#')) location.hash = url.slice(url.indexOf('#')); },
+    pushState: (s, t, url) => { if (typeof url === 'string' && url.includes('#')) location.hash = url.slice(url.indexOf('#')); }
+  };
   const sandbox = {
     document, Blob, Uint8Array, Uint16Array, Float64Array, TextEncoder, TextDecoder, URL: {
       createObjectURL: blob => { const id = 'blob:test-' + ++serial; blobs.set(id, blob); return id; }, revokeObjectURL: id => blobs.delete(id)
     },
+    location, history,
+    navigator: options.clipboard ? { clipboard: { writeText: () => Promise.resolve() } } : {},
     console: { log() {}, warn() {}, error: (...args) => errors.push(args.join(' ')) },
     performance: { now: () => now }, devicePixelRatio: options.dpr || 1,
     localStorage: { getItem: key => { if (options.blockStorage) throw new Error('Storage blocked'); return storage.get(key) || null; }, setItem: (key, value) => { if (options.blockStorage) throw new Error('Storage blocked'); storage.set(key, value); } },
@@ -151,6 +162,6 @@ function boot(repo, scripts, options = {}) {
     for (const [id, timer] of [...timers]) if (timer.next <= now) { if (timer.interval) timer.next += timer.interval; else timers.delete(id); timer.callback(); }
     const callbacks = [...rafs.values()]; rafs.clear(); callbacks.forEach(callback => callback(now));
   }
-  return { document, sandbox, event, frame, windowEvents, blobs, errors, observers, rafs, timers, node: id => document.getElementById(id) };
+  return { document, sandbox, event, frame, windowEvents, blobs, errors, observers, rafs, timers, location, node: id => document.getElementById(id) };
 }
 module.exports = { boot };

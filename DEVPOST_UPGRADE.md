@@ -8,6 +8,8 @@ Orbital mechanics becomes tangible when a judge can move a spacecraft, see its v
 
 OrbitLab offers five immediate missions: a geostationary transfer, Sun synchronous observation, Molniya apogee dwell, a Mars launch window, and a bi-elliptic maneuver tradeoff. It connects trajectory plots, maneuver budgets, staging, conserved energy, tables and reference orbit exports. The transfer grid has an arrow-key inspector and an arrival check that propagates the selected departure independently.
 
+A second section, the transfer and propulsion laboratory, compares Hohmann and finite-apsis bi-elliptic transfers head to head across five presets (LEO to GEO, LEO to ISS, LEO to lunar, Earth to Mars, and a deep ratio-15 case). It prices plane changes and Tsiolkovsky propellant fractions, draws the normalized delta-v curves with the 11.94 crossover marker, exports checksummed mission audits, bookmarks comparator state in a strict URL hash, and runs its physics self-tests inside the page.
+
 ## How we built it
 
 A shared JavaScript computation kernel solves Kepler's equation, rotates classical elements into state vectors, brackets universal-variable Lambert flight times, and integrates two-body or Earth J2 motion. Adaptive Dormand-Prince RK45 uses separate position and velocity error scales. Responsive SVG charts expose the actual values used in the plots. GitHub Pages serves the same files directly, with no external assets or runtime dependencies.
@@ -27,7 +29,7 @@ A solver can report a small residual while still producing a misleading applicat
 
 ## Verification numbers
 
-The command `node --test --test-reporter=spec` passes 201 tests, including 20 shipped-script DOM runtime tests. All seven JavaScript and fixture files pass `node --check`.
+The command `node --test --test-reporter=spec` passes 384 tests, including 131 transfer-lab engine checks and 72 shipped-script DOM runtime tests. All shipped JavaScript and fixture files pass `node --check`. A dependency-free CDP script drives headless Chromium at 1440x900 and 390x844: zero console errors, zero page exceptions, zero external requests and zero horizontal overflow at both sizes, with the in-page self-test battery passing 12 of 12 in the live browser.
 
 The four 30x26 numerical windows converge in all 3,120 cells. The selected Mars optimum costs 6,713.970956 m/s and misses its independently propagated arrival by 2.592943 m, or 1.13732e-11 relative to the arrival radius. The LEO/GEO optimum misses by 0.005337 m. Default conserved energy drift remains below 9e-10 across all five reference showcases. The Sun synchronous solution is 98.207969664 degrees, with 0.9856 degrees/day secular nodal drift.
 
@@ -35,4 +37,4 @@ At a radius ratio of 15 and intermediate radius ratio of 50, the bi-elliptic man
 
 ## What's next
 
-Add ephemerides for actual departure dates, finite-thrust propagation, richer central-body models and validation in external mission tools. Current launch windows use circular ephemerides; exported reference scripts and OEM files have structural tests but have not been executed in those external tools. Browser layout is supported by responsive styles and DOM contract tests; rendered screenshots were not measured in this verification run.
+Add ephemerides for actual departure dates, finite-thrust propagation, richer central-body models and validation in external mission tools. Current launch windows use circular ephemerides; exported reference scripts and OEM files have structural tests but have not been executed in those external tools. Browser layout is supported by responsive styles, DOM contract tests and a headless Chromium overflow audit at desktop and mobile widths; rendered screenshots were not part of this verification run.

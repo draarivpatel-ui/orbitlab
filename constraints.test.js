@@ -43,7 +43,7 @@ test('index.html enforces a restrictive content security policy', () => {
   }
 });
 test('shipped scripts avoid markup injection sinks and global single key shortcuts', () => {
-  for (const name of ['app.js', 'orbit.js']) {
+  for (const name of ['app.js', 'orbit.js', 'lab.js', 'transferlab.js']) {
     const src = fs.readFileSync(path.join(root, name), 'utf8');
     for (const sink of ['.innerHTML', '.outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'new Function']) {
       assert.ok(!src.includes(sink), `${name} uses ${sink}`);

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="OrbitLab: offline astrodynamics and trajectory analysis console for Keplerian orbits, Hohmann and bi-elliptic transfers, universal-variable Lambert porkchop contours, adaptive RK45 J2 propagation, and NASA GMAT / CCSDS OEM exports.">
+<meta name="description" content="OrbitLab: offline astrodynamics and trajectory analysis console for Keplerian orbits, Hohmann and bi-elliptic transfers with the 11.94 crossover, a Tsiolkovsky propulsion comparator, universal-variable Lambert porkchop contours, adaptive RK45 J2 propagation, SHA-256 checksummed audits, and NASA GMAT / CCSDS OEM exports.">
 <meta name="theme-color" content="#0c0f12">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'none'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>OrbitLab | Astrodynamics &amp; Trajectory Analysis Console</title>
@@ -246,6 +246,134 @@
 
   </section>
 
+  <section class="lab-deck" aria-labelledby="lab-title">
+    <div class="lab-head">
+      <h2 id="lab-title">Orbital Transfer &amp; Propulsion Laboratory</h2>
+      <p class="panel-sub">Coplanar circular two-body Keplerian orbits with impulsive burns (patched-conic idealization). No J2 oblateness, atmospheric drag, third-body perturbations or finite thrust. The 11.94 crossover is the rb to infinity asymptote; a finite remote apsis raises the true crossover.</p>
+    </div>
+    <div class="panel-grid">
+
+      <article class="panel" aria-labelledby="lab-compare-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="lab-compare-title">Transfer Comparator</h2>
+          </div>
+        </div>
+        <div class="control-row lab-controls">
+          <div class="control-group">
+            <label for="lab-mission">Mission profile</label>
+            <select id="lab-mission" class="control-input"></select>
+          </div>
+          <div class="control-group slider-group">
+            <label for="lab-ratio">Target ratio r2/r1 <output id="lab-ratio-out">6.22</output></label>
+            <input id="lab-ratio" class="range-input" type="range" min="1.1" max="25" value="6.22" step="0.01" aria-label="Target to initial radius ratio">
+          </div>
+          <div class="control-group slider-group">
+            <label for="lab-alpha">Remote apsis rb/r2 <output id="lab-alpha-out">2.00</output></label>
+            <input id="lab-alpha" class="range-input" type="range" min="1" max="10" value="2" step="0.05" aria-label="Bi-elliptic intermediate apsis as a multiple of target radius">
+          </div>
+          <div class="control-group slider-group">
+            <label for="lab-incl">Plane change <output id="lab-incl-out">0.0 deg</output></label>
+            <input id="lab-incl" class="range-input" type="range" min="0" max="90" value="0" step="0.5" aria-label="Inclination change in degrees">
+          </div>
+          <div class="control-group slider-group">
+            <label for="lab-isp">Engine Isp <output id="lab-isp-out">322 s</output></label>
+            <input id="lab-isp" class="range-input" type="range" min="150" max="4500" value="322" step="1" aria-label="Specific impulse in seconds">
+          </div>
+        </div>
+        <div class="verdict-strip" id="lab-verdict" role="status" aria-live="polite"></div>
+        <div class="metric-strip" id="lab-metrics" aria-label="Comparator metrics"></div>
+        <details class="table-twin" open>
+          <summary>Hohmann vs. bi-elliptic burn table</summary>
+          <div class="table-scroll">
+            <table id="lab-burn-table"><caption>Per-burn delta-v and flight time for both transfer strategies</caption></table>
+          </div>
+        </details>
+      </article>
+
+      <article class="panel" aria-labelledby="lab-geometry-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="lab-geometry-title">Transfer Ellipse Geometry</h2>
+          </div>
+          <div class="legend" id="lab-geometry-legend"></div>
+        </div>
+        <div class="chart-frame">
+          <svg id="lab-geometry-svg" class="viz-svg" viewBox="0 0 440 300" role="img" aria-labelledby="lab-geometry-title lab-geometry-desc" preserveAspectRatio="xMidYMid meet">
+            <desc id="lab-geometry-desc">Scaled plan view of the initial and target circular orbits with the Hohmann transfer ellipse and, when selected, the two bi-elliptic legs through the remote apsis.</desc>
+          </svg>
+          <p class="chart-caption">Radii drawn on a square-root scale so small parking orbits stay visible beside large targets</p>
+          <div id="lab-geometry-tooltip" class="tooltip" role="status" aria-live="polite" hidden></div>
+        </div>
+        <div class="state-readout-strip" id="lab-geometry-readout" aria-live="polite"></div>
+      </article>
+
+      <article class="panel panel-wide" aria-labelledby="lab-chart-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="lab-chart-title">Normalized Delta-V vs. Radius Ratio</h2>
+          </div>
+          <div class="legend" id="lab-chart-legend" aria-label="Transfer curve legend"></div>
+        </div>
+        <div class="chart-frame">
+          <svg id="lab-chart-svg" class="viz-svg" viewBox="0 0 760 320" role="group" tabindex="0" aria-label="Transfer curve inspector. Use left and right arrows to move the ratio cursor." aria-labelledby="lab-chart-title lab-chart-desc" preserveAspectRatio="xMidYMid meet">
+            <desc id="lab-chart-desc">Normalized total delta-v over the initial circular speed versus the target to initial radius ratio. Shows the Hohmann curve, the finite remote-apsis bi-elliptic curve, the bi-parabolic limit, and the 11.94 crossover marker.</desc>
+          </svg>
+          <p class="chart-caption" id="lab-chart-sub">dv / v1 for r2/r1 from 1.5 to 25. The vertical marker is the rb to infinity bi-elliptic crossover at r2/r1 = 11.94.</p>
+          <div id="lab-chart-tooltip" class="tooltip" role="status" aria-live="polite" hidden></div>
+        </div>
+        <div class="inspector" id="lab-chart-inspector" aria-live="polite"></div>
+        <details class="table-twin">
+          <summary>Transfer curve data table</summary>
+          <div class="table-scroll">
+            <table id="lab-curve-table"><caption>Sampled normalized delta-v for Hohmann, finite bi-elliptic, and the bi-parabolic limit at each radius ratio</caption></table>
+          </div>
+        </details>
+      </article>
+
+      <article class="panel panel-wide" aria-labelledby="lab-audit-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="lab-audit-title">Mission Audit, Bookmark &amp; Self-Tests</h2>
+          </div>
+        </div>
+        <div class="audit-grid">
+          <div class="audit-block">
+            <h3 class="audit-subhead">Checksummed mission audit</h3>
+            <p class="audit-note">Exports carry an unkeyed SHA-256 tamper-detection digest (not a signature). CSV cells are escaped against spreadsheet formula injection.</p>
+            <div class="export-group" role="group" aria-label="Download the mission audit">
+              <button id="lab-export-json" class="console-button" type="button">Audit .json</button>
+              <button id="lab-export-csv" class="console-button" type="button">Audit .csv</button>
+              <button id="lab-export-md" class="console-button" type="button">Audit .md</button>
+            </div>
+            <div class="export-group" role="group" aria-label="Verify the audit digest">
+              <button id="lab-verify-export" class="console-button" type="button">Verify digest</button>
+              <button id="lab-tamper-demo" class="console-button" type="button">Show tamper detection</button>
+            </div>
+            <output id="lab-digest-out" class="audit-output" aria-live="polite">Export an audit, then verify its checksum here.</output>
+          </div>
+          <div class="audit-block">
+            <h3 class="audit-subhead">Shareable bookmark</h3>
+            <p class="audit-note">The comparator state encodes into a strict <code>#orb=</code> URL hash for sharing or saving.</p>
+            <div class="export-group">
+              <button id="lab-bookmark" class="console-button" type="button">Update bookmark URL</button>
+            </div>
+            <output id="lab-bookmark-out" class="audit-output" aria-live="polite">No bookmark written yet.</output>
+          </div>
+          <div class="audit-block audit-block-wide">
+            <h3 class="audit-subhead">Physics self-tests</h3>
+            <p class="audit-note">Runs the same checks as the shipped test suite: vis-viva energy conservation, the 11.94 crossover, Tsiolkovsky monotonicity, Kepler period scaling, CSV escaping, tamper detection and FIPS 180-4 SHA-256 known answers.</p>
+            <div class="export-group">
+              <button id="lab-run-tests" class="console-button" type="button">Run self-tests</button>
+            </div>
+            <ol id="lab-test-list" class="selftest-list" aria-live="polite"></ol>
+          </div>
+        </div>
+      </article>
+
+    </div>
+  </section>
+
   <section class="reference-panel" aria-labelledby="reference-title">
     <div class="panel-head">
       <div>
@@ -264,6 +392,8 @@
 
 <div id="download-status" class="sr-only" role="status" aria-live="polite"></div>
 <script src="orbit.js"></script>
+<script src="transferlab.js"></script>
 <script src="app.js"></script>
+<script src="lab.js"></script>
 </body>
 </html>
