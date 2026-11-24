@@ -396,3 +396,16 @@ test('finite remote apsis crossover differs from the asymptotic critical ratio',
   assert.equal(b.beatsHohmann, false, 'finite rb crossover sits above the asymptote');
   assert.ok(b.savingsDv < 0);
 });
+
+test('GMAT export rejects non finite masses durations and burn components', () => {
+  assert.throws(() => O.exportGmatScript({ dryMassKg: NaN }), RangeError);
+  assert.throws(() => O.exportGmatScript({ propagateSec: Infinity }), RangeError);
+  assert.throws(() => O.exportGmatScript({ burns: [{ dv1: NaN }] }), RangeError);
+  assert.throws(() => O.exportGmatScript({ burns: [{ dv2: Infinity }] }), RangeError);
+});
+
+test('numeric overrides reject malformed values instead of silently restoring defaults', () => {
+  assert.throws(() => O.computePorkchopGrid({ preset: 'leo-geo', mu: NaN, departureSteps: 3, flightSteps: 3 }), RangeError);
+  assert.throws(() => O.computePorkchopGrid({ preset: 'leo-geo', departureSteps: NaN }), RangeError);
+  assert.throws(() => O.sampleOrbit(orbit(), C.MU_EARTH, NaN), RangeError);
+});

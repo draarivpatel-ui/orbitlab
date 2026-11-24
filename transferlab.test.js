@@ -663,3 +663,28 @@ test('audit exports for a custom mission label it custom', () => {
   assert.equal(doc.audit.mission.id, 'custom');
   relative(doc.audit.mission.radiusRatio, 3, 1e-12);
 });
+
+test('planeChangeDv normalizes periodic angles instead of returning negative cost', () => {
+  const v = 7700;
+  close(TL.planeChangeDv(v, 450 * RAD), Math.SQRT2 * v, 1e-6, '450 deg equals 90 deg');
+  close(TL.planeChangeDv(v, -450 * RAD), Math.SQRT2 * v, 1e-6, '-450 deg equals 90 deg');
+  close(TL.planeChangeDv(v, 720 * RAD), 0, 1e-9, '720 deg is no net plane change');
+});
+
+test('transferCurve rejects malformed sample counts instead of hanging or returning empty curves', () => {
+  assert.throws(() => TL.transferCurve({ samples: NaN }), RangeError);
+  assert.throws(() => TL.transferCurve({ samples: Infinity }), RangeError);
+  assert.throws(() => TL.transferCurve({ samples: 1.5 }), RangeError);
+});
+
+test('ellipseSpec and specificEnergy reject malformed physical inputs', () => {
+  assert.throws(() => TL.ellipseSpec(0, 2), RangeError);
+  assert.throws(() => TL.ellipseSpec(NaN, 2), RangeError);
+  assert.throws(() => TL.specificEnergy(7000000, -1), RangeError);
+});
+
+test('verifyAuditJson rejects structurally valid JSON that is not an orbitlab audit', () => {
+  const emptyDigest = TL.digestPayload({});
+  const text = JSON.stringify({ audit: {}, integrity: { payloadSha256: emptyDigest } });
+  assert.equal(TL.verifyAuditJson(text).ok, false);
+});

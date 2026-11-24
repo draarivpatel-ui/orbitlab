@@ -54,6 +54,7 @@
     mu = muOf(mu);
     positive(r, 'Radius');
     finite(v, 'Speed');
+    if (v < 0) throw new RangeError('Speed must be non negative.');
     return v * v / 2 - mu / r;
   }
 
@@ -162,7 +163,10 @@
     var ratioMin = options.ratioMin === undefined ? 1.5 : positive(options.ratioMin, 'Ratio minimum');
     var ratioMax = options.ratioMax === undefined ? 25 : positive(options.ratioMax, 'Ratio maximum');
     if (!(ratioMax > ratioMin)) throw new RangeError('Ratio range must increase.');
-    var samples = Math.max(2, Math.round(options.samples === undefined ? 200 : options.samples));
+    var samples = options.samples === undefined ? 200 : options.samples;
+    if (!Number.isInteger(samples) || samples < 2 || samples > 10000) {
+      throw new RangeError('Transfer curve samples must be an integer from 2 to 10000.');
+    }
     var alpha = options.alpha === undefined ? null : positive(options.alpha, 'Intermediate apsis ratio');
     var ratios = [], hohmann = [], biParabolic = [], biElliptic = [];
     for (var i = 0; i < samples; i++) {
@@ -268,7 +272,8 @@
   function planeChangeDv(v, deltaIRad) {
     v = positive(v, 'Orbit speed');
     var di = finite(deltaIRad, 'Plane change angle');
-    return 2 * v * Math.sin(Math.abs(di) / 2);
+    var smallestTurn = Math.acos(Math.max(-1, Math.min(1, Math.cos(di))));
+    return 2 * v * Math.sin(smallestTurn / 2);
   }
 
   /* ---------------- Tsiolkovsky rocket equation ---------------- */
@@ -301,6 +306,8 @@
   /* ---------------- Transfer ellipse geometry ---------------- */
 
   function ellipseSpec(rp, ra) {
+    positive(rp, 'Periapsis radius');
+    positive(ra, 'Apoapsis radius');
     var a = (rp + ra) / 2;
     return {
       semiMajorAxis: a,
@@ -517,9 +524,15 @@
     if (typeof text !== 'string') throw new TypeError('Audit text must be a string.');
     var doc;
     try { doc = JSON.parse(text); } catch (e) { return { ok: false, error: 'invalid JSON: ' + e.message }; }
-    if (!doc || typeof doc !== 'object' || !doc.audit || !doc.integrity ||
+    if (!doc || typeof doc !== 'object' || !doc.audit || typeof doc.audit !== 'object' ||
+        !doc.integrity || typeof doc.integrity !== 'object' ||
         typeof doc.integrity.payloadSha256 !== 'string') {
       return { ok: false, error: 'missing audit or integrity block' };
+    }
+    if (doc.audit.schema !== 'orbitlab-transfer-audit/v1' ||
+        doc.integrity.algorithm !== 'SHA-256' ||
+        !/^[0-9a-f]{64}$/.test(doc.integrity.payloadSha256)) {
+      return { ok: false, error: 'malformed audit schema, algorithm or digest' };
     }
     var expected;
     try { expected = digestPayload(doc.audit); } catch (e2) { return { ok: false, error: e2.message }; }

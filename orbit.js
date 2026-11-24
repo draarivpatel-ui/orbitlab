@@ -37,7 +37,7 @@
   });
 
   function num(value, fallback) {
-    return typeof value === 'number' && isFinite(value) ? value : fallback;
+    return value === undefined ? fallback : finiteInput(value, 'Numeric value');
   }
 
   function finiteInput(value, name) {
@@ -1387,9 +1387,13 @@
       lines.push('GMAT ' + id + '.Origin = ' + center + ';');
       lines.push('GMAT ' + id + '.Axes = VNB;');
       lines.push('GMAT ' + id + '.DecrementMass = false;');
-      lines.push('GMAT ' + id + '.Element1 = ' + Number(num(burn.dv1, burn.dv || 0) / 1000).toFixed(9) + ';');
-      lines.push('GMAT ' + id + '.Element2 = ' + Number(num(burn.dv2, 0) / 1000).toFixed(9) + ';');
-      lines.push('GMAT ' + id + '.Element3 = ' + Number(num(burn.dv3, 0) / 1000).toFixed(9) + ';');
+      var dv1 = burn.dv1 !== undefined ? finiteInput(burn.dv1, 'Burn component') :
+        (burn.dv !== undefined ? finiteInput(burn.dv, 'Burn component') : 0);
+      var dv2 = burn.dv2 === undefined ? 0 : finiteInput(burn.dv2, 'Burn component');
+      var dv3 = burn.dv3 === undefined ? 0 : finiteInput(burn.dv3, 'Burn component');
+      lines.push('GMAT ' + id + '.Element1 = ' + Number(dv1 / 1000).toFixed(9) + ';');
+      lines.push('GMAT ' + id + '.Element2 = ' + Number(dv2 / 1000).toFixed(9) + ';');
+      lines.push('GMAT ' + id + '.Element3 = ' + Number(dv3 / 1000).toFixed(9) + ';');
       lines.push('');
     });
     lines.push('Create ForceModel OrbitLabForce;');
