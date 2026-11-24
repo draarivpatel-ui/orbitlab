@@ -367,7 +367,7 @@
     svg.appendChild(el('line', { x1: CHART.x0, x2: CHART.x1, y1: CHART.y1, y2: CHART.y1, 'class': 'baseline' }));
     svg.appendChild(el('line', { x1: CHART.x0, x2: CHART.x0, y1: CHART.y0, y2: CHART.y1, 'class': 'baseline' }));
     svg.appendChild(el('text', { x: (CHART.x0 + CHART.x1) / 2, y: CHART.H - 6, 'text-anchor': 'middle', 'class': 'axis-title' }, 'radius ratio r2 / r1'));
-    svg.appendChild(el('text', { x: 14, y: CHART.y0 - 4, 'class': 'axis-title' }, 'dv / v1'));
+    svg.appendChild(el('text', { x: CHART.x0, y: CHART.y0 - 4, 'class': 'axis-title dv-axis-title' }, 'dv / v1'));
 
     /* 11.94 crossover marker. */
     var xc = chartX(data.crossover);

@@ -55,16 +55,35 @@ async function launch() {
     '--disable-sync', '--metrics-recording-only', '--mute-audio', 'about:blank'
   ], { stdio: ['ignore', 'pipe', 'pipe'] });
   const wsUrl = await new Promise((resolve, reject) => {
-    let buf = '';
-    const onData = d => {
+    let buf = '', settled = false;
+    const timer = later(() => {
+      if (!settled) { settled = true; reject(new Error('chromium did not report a DevTools endpoint')); }
+    }, 15000);
+    timer.unref();
+    proc.stderr.on('data', d => {
+      if (settled) return;
       buf += d;
       const m = buf.match(/DevTools listening on (ws:\/\/\S+)/);
-      if (m) { proc.stderr.off('data', onData); resolve(m[1]); }
-    };
-    proc.stderr.on('data', onData);
-    later(() => reject(new Error('chromium did not report a DevTools endpoint')), 15000).unref();
+      if (m) { settled = true; resolve(m[1]); }
+    });
   });
   return { proc, wsUrl, dir };
+}
+
+async function closeBrowser(browser, ws) {
+  if (!browser) return;
+  const exited = new Promise(resolve => browser.proc.once('exit', () => resolve(true)));
+  if (ws) {
+    try { await Promise.race([send(ws, 'Browser.close', {}), sleep(2500)]); } catch {}
+  }
+  if (!await Promise.race([exited, sleep(1800).then(() => false)])) {
+    try { browser.proc.kill('SIGTERM'); } catch {}
+  }
+  if (!await Promise.race([exited, sleep(1800).then(() => false)])) {
+    try { browser.proc.kill('SIGKILL'); } catch {}
+    await Promise.race([exited, sleep(1000)]);
+  }
+  try { fs.rmSync(browser.dir, { recursive: true, force: true }); } catch {}
 }
 
 function connect(wsUrl) {
@@ -142,7 +161,17 @@ async function auditViewport(ws, sessionId, pageUrl, vp) {
       curves: document.querySelectorAll('#lab-chart-svg path.curve').length,
       arcs: document.querySelectorAll('#lab-geometry-svg .transfer-arc').length,
       crossover: (document.querySelector('.crossover-label')||{}).textContent || '',
-      scripts: document.scripts.length
+      scripts: document.scripts.length,
+      smallTargets: Array.from(document.querySelectorAll('button, a[href], input, select, textarea, summary, [role="button"], [tabindex]:not([tabindex="-1"])')).filter(function(el){
+        if (el.disabled || el.getAttribute('aria-hidden') === 'true') return false;
+        var cs = getComputedStyle(el), r = el.getBoundingClientRect();
+        if (cs.display === 'none' || cs.visibility === 'hidden' || r.width === 0 || r.height === 0) return false;
+        if (el.tagName === 'A' && cs.display === 'inline') return false;
+        return r.width < 23.5 || r.height < 23.5;
+      }).slice(0, 8).map(function(el){
+        var r = el.getBoundingClientRect();
+        return (el.id ? '#' + el.id : el.tagName.toLowerCase()) + ' ' + r.width.toFixed(1) + 'x' + r.height.toFixed(1);
+      })
     })`);
     const selftest = await evalExpr(`(function(){
       var TL = window.OrbitLabTransferLab; if (!TL) return 'missing';
@@ -173,11 +202,10 @@ async function main() {
       results.push({ vp, ...r });
     }
   } finally {
+    if (browser) await closeBrowser(browser, ws);
     try { if (ws) ws.close(); } catch {}
-    try { if (browser) browser.proc.kill('SIGKILL'); } catch {}
     try { srv.close(); } catch {}
     for (const t of timers) clearTimeout(t);
-    try { if (browser) fs.rmSync(browser.dir, { recursive: true, force: true }); } catch {}
   }
 
   let failures = 0;
@@ -187,13 +215,14 @@ async function main() {
       ['console errors', r.consoleErrors.length, r.consoleErrors],
       ['page exceptions', r.pageErrors.length, r.pageErrors],
       ['external requests', r.external.length, r.external],
-      ['horizontal overflow', overflow ? 1 : 0, [`scrollWidth ${r.m.sw} > innerWidth ${r.m.iw}`]]
+      ['horizontal overflow', overflow ? 1 : 0, [`scrollWidth ${r.m.sw} > innerWidth ${r.m.iw}`]],
+      ['undersized interactive targets', (r.m.smallTargets || []).length, r.m.smallTargets || []]
     ];
     let vpFail = 0;
     for (const [name, count, detail] of checks) {
       if (count > 0) { vpFail++; console.log(`  FAIL ${name}: ${detail.slice(0, 4).join(' | ')}`); }
     }
-    console.log(`${r.vp.label}: ${vpFail === 0 ? 'CLEAN' : 'DIRTY'} | verification="${r.m.verification}" | curves=${r.m.curves} arcs=${r.m.arcs} | crossover="${r.m.crossover}" | metrics=${r.m.metrics} | in-page self-tests ${r.selftest} | sw=${r.m.sw} iw=${r.m.iw}`);
+    console.log(`${r.vp.label}: ${vpFail === 0 ? 'CLEAN' : 'DIRTY'} | verification="${r.m.verification}" | curves=${r.m.curves} arcs=${r.m.arcs} | crossover="${r.m.crossover}" | metrics=${r.m.metrics} | in-page self-tests ${r.selftest} | smallTargets=${(r.m.smallTargets || []).length} | sw=${r.m.sw} iw=${r.m.iw}`);
     failures += vpFail;
   }
   console.log(failures === 0 ? 'BROWSER AUDIT: ALL CLEAN' : `BROWSER AUDIT: ${failures} FAILURES`);

@@ -79,6 +79,46 @@
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
   function lerp(a, b, t) { return a + (b - a) * t; }
 
+  function installSvgTextScaling() {
+    var svgs = Array.prototype.slice.call(doc.querySelectorAll('.viz-svg'));
+    function update(svg) {
+      var view = (svg.getAttribute('viewBox') || '').split(/\s+/).map(Number);
+      var rect = svg.getBoundingClientRect();
+      if (view.length !== 4 || !(view[2] > 0) || !(rect.width > 0)) return;
+      var scale = Math.max(1, view[2] / rect.width);
+      svg.style.setProperty('--viz-text-font', (11 * scale).toFixed(2) + 'px');
+      svg.style.setProperty('--viz-tick-font', (10 * scale).toFixed(2) + 'px');
+    }
+    function updateAll() { svgs.forEach(update); }
+    if (window.ResizeObserver) {
+      var observer = new ResizeObserver(function (entries) {
+        entries.forEach(function (entry) { update(entry.target); });
+      });
+      svgs.forEach(function (svg) { observer.observe(svg); });
+    } else if (window.addEventListener) {
+      window.addEventListener('resize', updateAll);
+    }
+    updateAll();
+  }
+
+  function compactPlot(svg, logicalWidth) {
+    if (window.innerWidth) return window.innerWidth < 640;
+    var rect = svg.getBoundingClientRect();
+    return rect.width > 0 && rect.width / logicalWidth < 0.55;
+  }
+
+  function installCompactPlotResize() {
+    if (!window.addEventListener || !window.innerWidth) return;
+    var compactMode = window.innerWidth < 640, timer = null;
+    window.addEventListener('resize', function () {
+      var next = window.innerWidth < 640;
+      if (next === compactMode) return;
+      compactMode = next;
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(renderAll, 140);
+    });
+  }
+
   /* Sequential ramp for the Porkchop scalar field (dark = minimum dv basin). */
   function rampColor(t) {
     var x = clamp(t, 0, 1) * (SEQ_HEX.length - 1);
@@ -385,7 +425,7 @@
   }
 
   function drawAxes(svg, width, height, box, xTitle, yTitle, ticksX, ticksY) {
-    var g = el('g'), seenX = {}, seenY = {};
+    var g = el('g'), seenX = {}, seenY = {}, compact = compactPlot(svg, width);
     ticksX.forEach(function (t) {
       var x = box.x + box.w * t.u;
       var dupe = t.label !== null && seenX[t.label];
@@ -395,8 +435,10 @@
         'class': (t.label === null || dupe) ? 'gridline-minor' : 'gridline'
       }));
       if (t.label !== null && !dupe) {
+        var insetFirst = compact && t.u === 0;
         g.appendChild(el('text', {
-          x: x, y: box.y + box.h + 15, 'class': 'axis-tick', 'text-anchor': 'middle'
+          x: insetFirst ? x + 8 : x, y: box.y + box.h + 15, 'class': 'axis-tick',
+          'text-anchor': insetFirst ? 'start' : 'middle'
         }, t.label));
       }
     });
@@ -408,7 +450,7 @@
         x1: box.x, y1: y, x2: box.x + box.w, y2: y,
         'class': (t.label === null || dupe) ? 'gridline-minor' : 'gridline'
       }));
-      if (t.label !== null && !dupe) {
+      if (t.label !== null && !dupe && !(compact && t.u === 0)) {
         g.appendChild(el('text', {
           x: box.x - 7, y: y + 3, 'class': 'axis-tick', 'text-anchor': 'end'
         }, t.label));
@@ -510,7 +552,8 @@
     svg.appendChild(el('desc', { id: 'trajectory-desc' },
       'Technical orbital plot showing central body, parking orbit, transfer arcs, apsis markers, velocity vector, and scrubbed spacecraft state.'));
     var width = 760, height = 420;
-    var box = { x: 68, y: 18, w: 668, h: 354 };
+    var compactView = compactPlot(svg, width);
+    var box = compactView ? { x: 150, y: 18, w: 586, h: 354 } : { x: 68, y: 18, w: 668, h: 354 };
     var pts = data.orbit.points;
     var maxR = 0;
     pts.forEach(function (p) { maxR = Math.max(maxR, V.norm(p.r)); });
@@ -528,12 +571,13 @@
     function positionTicks(extent) {
       return [0, .125, .25, .375, .5, .625, .75, .875, 1].map(function (u, index) {
         var value = (2 * u - 1) * extent;
-        return { u: u, label: index % 2 ? null : value === 0 ? '0' : (value < 0 ? '-' : '+') + compact(Math.abs(value), 1) };
+        var labeled = compactView ? index % 4 === 0 : index % 2 === 0;
+        return { u: u, label: !labeled ? null : value === 0 ? '0' : (value < 0 ? '-' : '+') + compact(Math.abs(value), 1) };
       });
     }
     drawAxes(svg, width, height, box,
-      state.view === 'plane' ? 'Perifocal P axis (position)' : 'Inertial I / J projection',
-      state.view === 'plane' ? 'Perifocal Q axis (position)' : 'Inertial K projection',
+      compactView ? 'P position' : state.view === 'plane' ? 'Perifocal P axis (position)' : 'Inertial I / J projection',
+      compactView ? 'Q position' : state.view === 'plane' ? 'Perifocal Q axis (position)' : 'Inertial K projection',
       positionTicks(xExtent), positionTicks(yExtent));
 
     /* Origin crosshair & reference frame triad. */
@@ -783,6 +827,7 @@
     svg.appendChild(el('desc', { id: 'transfer-desc' },
       'Horizontal technical bars showing the delta-v magnitude and share of each maneuver burn.'));
     var width = 440, height = 270;
+    var compactView = compactPlot(svg, width);
     var box = { x: 148, y: 24, w: 238, h: 184 };
     var max = Math.max.apply(null, data.burns.map(function (b) { return b.dv; })) * 1.18 || 1;
     var gap = data.burns.length > 1 ? 16 : 0;
@@ -827,7 +872,7 @@
       }));
       svg.appendChild(el('text', {
         x: box.x - 8, y: y + barH / 2 + 4, 'class': 'axis-tick', 'text-anchor': 'end'
-      }, b.name));
+      }, compactView ? 'Burn ' + (i + 1) : b.name));
       svg.appendChild(el('text', {
         x: box.x + w + 6, y: y + barH / 2 + 4, 'class': 'direct-label'
       }, num(b.dv, 1) + ' m/s'));
@@ -862,6 +907,7 @@
     svg.appendChild(el('desc', { id: 'staging-desc' },
       'Stage-by-stage delta-v bars overlaid with the cumulative vehicle delta-v profile.'));
     var width = 440, height = 270;
+    var compactView = compactPlot(svg, width);
     var box = { x: 56, y: 24, w: 356, h: 184 };
     var stages = data.staging.stages;
     var max = data.staging.totalDv * 1.14;
@@ -880,7 +926,7 @@
     svg.appendChild(el('text', {
       x: 13, y: box.y + box.h / 2, 'class': 'axis-title', 'text-anchor': 'middle',
       transform: 'rotate(-90 13 ' + (box.y + box.h / 2) + ')'
-    }, 'Velocity increment dv (m/s)'));
+    }, compactView ? 'dv (m/s)' : 'Velocity increment dv (m/s)'));
 
     var slot = box.w / stages.length;
     var barW = slot * 0.46;
@@ -896,7 +942,7 @@
       }, num(s.dv / 1000, 2) + ' km/s'));
       svg.appendChild(el('text', {
         x: x + barW / 2, y: box.y + box.h + 15, 'class': 'axis-tick', 'text-anchor': 'middle'
-      }, 'Stage ' + (i + 1) + ' (Isp ' + s.ispSec + 's)'));
+      }, compactView ? 'Stage ' + (i + 1) : 'Stage ' + (i + 1) + ' (Isp ' + s.ispSec + 's)'));
       linePts.push([x + barW / 2, box.y + box.h * (1 - s.cumulativeDv / max)]);
 
       var hit = el('rect', {
@@ -1060,7 +1106,8 @@
     svg.appendChild(el('desc', { id: 'porkchop-desc' },
       'Two-dimensional Lambert transfer contour plot with total delta-v heatmap, marching-squares total dv isolines, dashed C3 characteristic energy isolines, and minimum-energy markers.'));
     var width = 760, height = 430;
-    var box = { x: 68, y: 18, w: 668, h: 356 };
+    var compactView = compactPlot(svg, width);
+    var box = compactView ? { x: 150, y: 18, w: 586, h: 356 } : { x: 68, y: 18, w: 668, h: 356 };
     var cw = box.w / g.cols, ch = box.h / g.rows;
     var lo = g.minimumTotalDv, hi = g.maximumTotalDv;
     var span = Math.max(1, hi - lo);
@@ -1146,8 +1193,8 @@
       yt.push({ u: k / 5, label: num(lerp(minF, maxF, k / 5), 1) });
     }
     drawAxes(svg, width, height, box,
-      'Departure epoch (days from window open)',
-      'Time of flight (days)', xt, yt);
+      compactView ? 'Departure day' : 'Departure epoch (days from window open)',
+      compactView ? 'Flight (days)' : 'Time of flight (days)', xt, yt);
 
     /* 5. Minimum C3 and Minimum Total dv markers + interactive crosshair. */
     var vline = el('line', {
@@ -1276,7 +1323,8 @@
     svg.appendChild(el('desc', { id: 'energy-desc' },
       'Relative conserved energy drift during adaptive RK45 propagation, including the J2 potential when enabled.'));
     var width = 760, height = 290;
-    var box = { x: 76, y: 20, w: 660, h: 214 };
+    var compactView = compactPlot(svg, width);
+    var box = compactView ? { x: 145, y: 20, w: 591, h: 214 } : { x: 76, y: 20, w: 660, h: 214 };
     var pts = data.trajectory;
     var maxAbs = 0;
     pts.forEach(function (p) { maxAbs = Math.max(maxAbs, Math.abs(p.energyDrift)); });
@@ -1301,9 +1349,11 @@
         x1: box.x, y1: y, x2: box.x + box.w, y2: y,
         'class': u === 0 ? 'baseline' : 'gridline'
       }));
-      svg.appendChild(el('text', {
-        x: box.x - 7, y: y + 3, 'class': 'axis-tick', 'text-anchor': 'end'
-      }, sci(u * maxAbs, 1)));
+      if (!(compactView && u === -1)) {
+        svg.appendChild(el('text', {
+          x: box.x - 7, y: y + 3, 'class': 'axis-tick', 'text-anchor': 'end'
+        }, sci(u * maxAbs, 1)));
+      }
     });
     svg.appendChild(el('rect', {
       x: box.x, y: box.y, width: box.w, height: box.h,
@@ -1311,11 +1361,11 @@
     }));
     svg.appendChild(el('text', {
       x: box.x + box.w / 2, y: height - 4, 'class': 'axis-title', 'text-anchor': 'middle'
-    }, 'Elapsed propagation time (hours)'));
+    }, compactView ? 'Elapsed time (hours)' : 'Elapsed propagation time (hours)'));
     svg.appendChild(el('text', {
       x: 13, y: box.y + box.h / 2, 'class': 'axis-title', 'text-anchor': 'middle',
       transform: 'rotate(-90 13 ' + (box.y + box.h / 2) + ')'
-    }, 'Conserved energy drift (E - E0) / energy scale'));
+    }, compactView ? 'dE/E0 drift' : 'Conserved energy drift (E - E0) / energy scale'));
 
     var d = [];
     pts.forEach(function (p, i) {
@@ -1598,6 +1648,8 @@
     });
   }
 
+  installSvgTextScaling();
+  installCompactPlotResize();
   buildMission();
   initTheme();
   bindEvents();
