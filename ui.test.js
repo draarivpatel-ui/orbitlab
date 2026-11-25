@@ -149,3 +149,21 @@ test('the manifest export emits deterministic hashed JSON for the selected refer
   const third = JSON.parse(await [...h.blobs.values()].at(-1).text());
   assert.equal(third.transfer.type, 'bi-elliptic');
 });
+
+test('mobile self test rows do not use horizontal flex bases as vertical height', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
+  const blocks = [...css.matchAll(/@media \(max-width: 640px\) \{[\s\S]*?\n\}/g)].map(m => m[0]);
+  const mobile = blocks.find(block => block.includes('.selftest-item'));
+  assert.ok(mobile, 'mobile laboratory media block missing');
+  assert.match(mobile, /selftest-item \{ flex-direction: column; align-items: flex-start/);
+  assert.match(mobile, /selftest-item \.selftest-name, \.selftest-item \.selftest-detail \{ flex: 0 1 auto; \}/);
+});
+
+test('print media converts the console to a light noninteractive document', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
+  const print = css.slice(css.lastIndexOf('@media print'));
+  assert.match(print, /--page: #ffffff/);
+  assert.match(print, /--text-primary: #11161b/);
+  assert.match(print, /\.skip-link, \.header-actions, \.showcase-grid, \.control-deck/);
+  assert.match(print, /display: none !important/);
+});
