@@ -14,7 +14,7 @@
   --text-secondary: #b6c0cc;
   --text-muted: #7e8b9b;
   --border: #252e38;
-  --border-strong: #374454;
+  --border-strong: #5a6d88;
   --grid: #1a2129;
   --grid-strong: #28323e;
   --baseline: #49596d;
@@ -45,7 +45,7 @@
   --text-secondary: #3c4653;
   --text-muted: #616d7c;
   --border: #cfd4cc;
-  --border-strong: #adb5aa;
+  --border-strong: #818b7e;
   --grid: #e4e7e0;
   --grid-strong: #c8cec3;
   --baseline: #7f8c9b;
@@ -397,7 +397,7 @@ main#workspace {
   width: 100%;
   accent-color: var(--series-1);
   cursor: pointer;
-  min-height: 28px;
+  min-height: 44px;
 }
 
 .slider-group output {
@@ -904,7 +904,7 @@ tr.optimal-row td {
 .verification-item strong { color: var(--series-3); font: 12px var(--font-mono); }
 .arrival-check { display: flex; gap: 12px; align-items: center; margin-top: 10px; }
 .arrival-check output { font: 12px/1.5 var(--font-mono); color: var(--text-secondary); }
-.console-button, .control-input, .switch { min-height: 40px; }
+.console-button, .control-input, .switch { min-height: 44px; }
 button:disabled { opacity: .5; cursor: default; }
 .panel-head h2 { font: 600 16px var(--font-sans); }
 .telemetry-val-primary { font-size: 26px; }
@@ -1000,12 +1000,13 @@ button:disabled { opacity: .5; cursor: default; }
   }
   body { background: #ffffff; color: #11161b; }
   .site-header, main#workspace, .site-footer { max-width: none; padding-left: 0; padding-right: 0; }
-  .skip-link, .header-actions, .showcase-grid, .control-deck, .arrival-check, .export-group, #lab-run-tests { display: none !important; }
+  .skip-link, .header-actions, .showcase-grid, .control-deck, .arrival-check, .export-group, .lab-controls, #lab-run-tests { display: none !important; }
   .mission-intro, .telemetry-bar, .verification-grid, .panel, .reference-panel, .lab-deck { break-inside: avoid; }
   .panel, .telemetry-bar, .verification-item, .control-deck, .mission-card, .reference-item, .audit-output, .selftest-item {
     background: #ffffff;
     border-color: #c9cec7;
     box-shadow: none;
   }
+  details { display: none !important; }
   .table-twin .table-scroll { max-height: none; }
 }

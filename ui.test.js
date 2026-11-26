@@ -167,3 +167,35 @@ test('print media converts the console to a light noninteractive document', () =
   assert.match(print, /\.skip-link, \.header-actions, \.showcase-grid, \.control-deck/);
   assert.match(print, /display: none !important/);
 });
+
+test('interactive controls keep a 44px touch floor', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
+  assert.match(css, /\.console-button, \.control-input, \.switch \{ min-height: 44px; \}/);
+  assert.match(css, /\.range-input \{[\s\S]*?min-height: 44px/);
+});
+
+test('control border tokens meet 3 to 1 contrast in both themes', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
+  const hexes = {
+    darkBorder: (css.match(/--border-strong: (#[0-9a-f]{6})/) || [])[1],
+    darkSurface: '#12161b',
+    lightBorder: (css.match(/:root\[data-theme="light"\][\s\S]*?--border-strong: (#[0-9a-f]{6})/) || [])[1],
+    lightSurface: '#fbfcfa',
+  };
+  const lum = (hex) => {
+    const parts = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((x) => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2];
+  };
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  assert.ok(hexes.darkBorder, 'dark border token missing');
+  assert.ok(hexes.lightBorder, 'light border token missing');
+  assert.ok(ratio(hexes.darkBorder, hexes.darkSurface) >= 3, `dark border contrast ${ratio(hexes.darkBorder, hexes.darkSurface)}`);
+  assert.ok(ratio(hexes.lightBorder, hexes.lightSurface) >= 3, `light border contrast ${ratio(hexes.lightBorder, hexes.lightSurface)}`);
+});
+
+test('print output hides interactive disclosure widgets', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
+  const print = css.slice(css.lastIndexOf('@media print'));
+  assert.match(print, /details \{ display: none !important; \}/);
+  assert.match(print, /\.lab-controls, #lab-run-tests \{ display: none !important; \}/);
+});
