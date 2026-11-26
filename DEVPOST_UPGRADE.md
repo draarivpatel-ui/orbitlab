@@ -29,7 +29,7 @@ A solver can report a small residual while still producing a misleading applicat
 
 ## Verification numbers
 
-The command `node --test --test-reporter=spec` passes 390 tests, including 135 transfer-lab engine checks and 72 shipped-script DOM runtime tests. All shipped JavaScript and fixture files pass `node --check`. A dependency-free CDP script drives headless Chromium at 1440x900 and 390x844: zero console errors, zero page exceptions, zero external requests and zero horizontal overflow at both sizes, with the in-page self-test battery passing 12 of 12 in the live browser.
+The command `node --test --test-reporter=spec` passes 392 tests, including 135 transfer-lab engine checks and 74 shipped-script DOM runtime tests. All shipped JavaScript and fixture files pass `node --check`. A dependency-free CDP script drives headless Chromium at 1440x900 and 390x844: zero console errors, zero page exceptions, zero external requests and zero horizontal overflow at both sizes, with the in-page self-test battery passing 12 of 12 in the live browser.
 
 The four 30x26 numerical windows converge in all 3,120 cells. The selected Mars optimum costs 6,713.970956 m/s and misses its independently propagated arrival by 2.592943 m, or 1.13732e-11 relative to the arrival radius. The LEO/GEO optimum misses by 0.005337 m. Default conserved energy drift remains below 9e-10 across all five reference showcases. The Sun synchronous solution is 98.207969664 degrees, with 0.9856 degrees/day secular nodal drift.
 
