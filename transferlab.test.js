@@ -688,3 +688,12 @@ test('verifyAuditJson rejects structurally valid JSON that is not an orbitlab au
   const text = JSON.stringify({ audit: {}, integrity: { payloadSha256: emptyDigest } });
   assert.equal(TL.verifyAuditJson(text).ok, false);
 });
+
+test('csvCell neutralizes formulas behind invisible Unicode and preserves negative numbers', () => {
+  for (const input of ['\u200b=1+1', '\u00a0+2', ' =3', '\u061c@sum', '\tx']) {
+    const escaped = TL.csvCell(input);
+    const first = escaped.charAt(0) === '"' ? escaped.charAt(1) : escaped.charAt(0);
+    assert.equal(first, "'", input);
+  }
+  assert.equal(TL.csvCell(-2), '-2');
+});

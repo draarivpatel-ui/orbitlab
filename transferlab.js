@@ -432,9 +432,9 @@
 
   function csvCell(value) {
     var s = value === null || value === undefined ? '' : String(value);
-    var formula = /^[\t ]*[=+\-@]/.test(s);
-    if (formula) s = "'" + s;
-    if (/[",\n\r]/.test(s) || formula) s = '"' + s.replace(/"/g, '""') + '"';
+    var formula = /^[\t\r\n]/.test(s) || /^[\p{White_Space}\p{Cc}\p{Cf}\p{M}]*[=+\-@]/u.test(s);
+    if (typeof value !== 'number' && formula) s = "'" + s;
+    if (/[",\n\r]/.test(s) || (typeof value !== 'number' && formula)) s = '"' + s.replace(/"/g, '""') + '"';
     return s;
   }
   function csvRow(values) { return values.map(csvCell).join(','); }

@@ -54,7 +54,7 @@ Node.js 22 or newer is sufficient for the test runner:
 node --test --test-reporter=spec
 ```
 
-The suite has **392 passing tests**: 178 engine, regression and export checks, 74 DOM runtime checks, 135 transfer-lab engine checks, and five repository/content checks. DOM tests evaluate the actual HTML and scripts in a small browser contract fixture. They cover every bound control, all presets and windows, animation cleanup, keyboard inspection, letterboxed SVG coordinates, exports, J2 applicability and blocked browser storage. `tests/browser-audit.cjs` additionally drives headless Chromium over CDP (no dependencies, not part of `node --test`) to confirm zero console errors, zero page exceptions, zero external requests, zero horizontal overflow and no undersized interactive targets at desktop and mobile viewports.
+The suite has **393 passing tests**: 178 engine, regression and export checks, 74 DOM runtime checks, 135 transfer-lab engine checks, and five repository/content checks. DOM tests evaluate the actual HTML and scripts in a small browser contract fixture. They cover every bound control, all presets and windows, animation cleanup, keyboard inspection, letterboxed SVG coordinates, exports, J2 applicability and blocked browser storage. `tests/browser-audit.cjs` additionally drives headless Chromium over CDP (no dependencies, not part of `node --test`) to confirm zero console errors, zero page exceptions, zero external requests, zero horizontal overflow and no undersized interactive targets at desktop and mobile viewports.
 
 Syntax verification:
 
