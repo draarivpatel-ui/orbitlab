@@ -2,7 +2,7 @@
 
 **Plan the burn. Prove the orbit.** A mission design workbench with inspectable orbital mechanics, adaptive propagation and independent arrival checks. Open the page, select a mission, and inspect the numerical evidence.
 
-[Open OrbitLab](https://aariv.me/orbitlab/)
+[Open OrbitLab](https://aariv.xyz/orbitlab/)
 
 ## Try it in five seconds
 
