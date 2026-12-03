@@ -1,47 +1,50 @@
 # Security Policy
 
+## Supported versions
+
+| Version | Status |
+| --- | --- |
+| `main` | Supported |
+
+Security fixes are applied to the latest state of `main`.
+
 ## Reporting a vulnerability
 
-Please report suspected security vulnerabilities privately through GitHub's
-private vulnerability reporting, which is available under the repository's
-Security tab. Alternatively, email the maintainer at the address listed in
-`CITATION.cff`.
+Report suspected vulnerabilities privately through the repository's [GitHub Security Advisory form](https://github.com/draarivpatel-ui/orbitlab/security/advisories/new).
 
-Please do not open a public issue for a security problem. We aim to
-acknowledge every report within 5 business days and to provide an assessment
-with a target fix date within 10 business days.
+Do not open a public issue, pull request or discussion with exploit details. Do not include live credentials, personal data or third party secrets in a report. Use synthetic reproduction cases.
 
-## What to include
+Include:
 
-- A description of the vulnerability and its impact
-- The affected file, function, or component
-- Steps to reproduce, including any ROM, assembly source, or input file
-- The version or commit you tested against
-- Any suggested remediation
+- A description of the vulnerability and its impact.
+- The affected file, function or component.
+- Steps to reproduce, including the input that triggers the behavior.
+- The browser, runtime version or commit used for testing.
+- Any suggested mitigation.
 
 ## Scope
 
-Chipper-8 is a client-side emulator and workbench. In scope are:
+OrbitLab is a static client-side astrodynamics console for orbital mechanics and transfer analysis.
 
-- Memory safety issues in the CPU core, such as out-of-bounds bus access
-- Assembly parsing bugs that allow arbitrary code execution in Node contexts
-- Cross-site scripting or injection through rendered workbench output
-- Any path where untrusted ROM or assembly bytes influence the DOM
+In scope:
 
-Out of scope are:
+- Cross-site scripting or markup injection through orbital inputs, transfer parameters, numerical results or generated console output.
+- Client-side validation or parsing behavior that turns crafted input into unsafe executable behavior.
+- Local asset loading or rendering paths that let untrusted input escape the intended sandbox of the static page.
 
-- Denial of service from an intentionally malformed ROM that only affects the
-  local browser tab
-- Issues in third-party dependencies (this project has none)
-- Report of missing hardening features rather than an exploitable defect
+Out of scope:
 
-## Supported versions
+- Denial of service that only affects the attacker's own browser tab.
+- Issues that require a compromised browser, operating system or runtime.
+- Missing hardening suggestions without a demonstrable security impact.
+- Vulnerabilities in third party services or dependencies outside this repository.
 
-Only the latest release on `main` receives security fixes. This project is
-maintained part time, so please allow the timelines above.
+## Response targets
 
-## Safe harbour
+- Acknowledgment within 3 business days.
+- Initial triage within 14 calendar days.
+- Fix or mitigation plan within 90 calendar days for confirmed reports.
 
-We support good-faith security research. If you follow this policy, we will
-not pursue legal action against you and we will credit your report if you
-would like.
+## Coordinated disclosure
+
+Please allow maintainers reasonable time to investigate and release a fix before public disclosure. Reporters are credited when a fix is published unless they ask not to be named.
