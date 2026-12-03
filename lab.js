@@ -513,11 +513,18 @@
     if (window.history && window.history.replaceState) {
       try { window.history.replaceState(null, '', hash); } catch (e) { if (loc) loc.hash = hash; }
     } else if (loc) { loc.hash = hash; }
-    var copied = '';
+    var out = $('lab-bookmark-out');
+    out.textContent = 'Bookmark ' + hash + '.';
     if (window.navigator && window.navigator.clipboard && window.navigator.clipboard.writeText) {
-      try { window.navigator.clipboard.writeText(hash); copied = ' Copied to clipboard.'; } catch (e2) { copied = ''; }
+      try {
+        var write = window.navigator.clipboard.writeText(hash);
+        if (write && typeof write.then === 'function') {
+          write.then(function () {
+            if (out.textContent === 'Bookmark ' + hash + '.') out.textContent = 'Bookmark ' + hash + '. Copied to clipboard.';
+          }, function () {});
+        }
+      } catch (e2) { }
     }
-    $('lab-bookmark-out').textContent = 'Bookmark ' + hash + '.' + copied;
   }
 
   function applyBookmark() {
