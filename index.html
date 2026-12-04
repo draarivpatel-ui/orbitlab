@@ -9,7 +9,14 @@
 <meta property="og:description" content="Inspect orbital transfers, Lambert launch windows, propagation checks and exportable mission evidence in a static offline browser workbench.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://aariv.xyz/orbitlab/">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="https://aariv.xyz/orbitlab/docs/og-preview.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="OrbitLab console with the judge quick tour, live mission telemetry, numerical verification residuals and the Lambert launch window plot.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://aariv.xyz/orbitlab/docs/og-preview.png">
+<meta name="twitter:image:alt" content="OrbitLab console with the judge quick tour, live mission telemetry, numerical verification residuals and the Lambert launch window plot.">
 <meta name="theme-color" content="#0c0f12">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'none'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>OrbitLab | Astrodynamics &amp; Trajectory Analysis Console</title>
@@ -49,6 +56,19 @@
   <section class="mission-intro" aria-labelledby="mission-intro-title">
     <div><h2 id="mission-intro-title">Plan the burn. Prove the orbit.</h2></div>
     <span id="verification-status" class="verification-badge" role="status">Checking numerical precision</span>
+    <p class="problem-statement">Mission designs are easy to sketch and hard to trust: OrbitLab computes every burn and launch window in this browser, then re-integrates the answer with an independent solver so the residual, not a claim, is the proof.</p>
+  </section>
+  <section class="quick-tour" aria-labelledby="quick-tour-title">
+    <div class="quick-tour-head">
+      <h2 id="quick-tour-title">Quick tour for judges</h2>
+      <p class="quick-tour-sub">Three steps to live numerical proof, about 15 seconds.</p>
+    </div>
+    <ol class="quick-tour-steps">
+      <li><button type="button" class="tour-step" id="tour-window" data-tour="window" aria-controls="tour-readout"><span class="tour-number" aria-hidden="true">1</span><strong>Find a Mars launch window</strong><small>Load 780 solved Lambert cells.</small></button></li>
+      <li><button type="button" class="tour-step" id="tour-grid" data-tour="grid" aria-controls="tour-readout"><span class="tour-number" aria-hidden="true">2</span><strong>Inspect the best cell</strong><small>Departure day, flight time and total dv.</small></button></li>
+      <li><button type="button" class="tour-step" id="tour-verify" data-tour="verify" aria-controls="tour-readout"><span class="tour-number" aria-hidden="true">3</span><strong>Verify the arrival</strong><small>Independent RK45 integration measures the miss.</small></button></li>
+    </ol>
+    <p class="quick-tour-readout"><span class="quick-tour-label">Live result</span><output id="tour-readout" role="status" aria-live="polite">Pick a step to begin.</output></p>
   </section>
   <section class="showcase-grid" aria-label="One click mission showcases">
     <button type="button" class="mission-card" data-mission="leo-geo-comms" aria-pressed="true"><strong>Reach geostationary orbit</strong><small>Two burns. Inspect the delta-v budget.</small></button>
@@ -158,7 +178,7 @@
       </details>
     </article>
 
-    <article class="panel panel-wide" aria-labelledby="porkchop-title">
+    <article class="panel panel-wide" id="porkchop-panel" aria-labelledby="porkchop-title">
       <div class="panel-head">
         <div>
           <h2 id="porkchop-title">Lambert Porkchop Contour Plot (Total dv &amp; C3 Isolines)</h2>

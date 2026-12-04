@@ -6,6 +6,24 @@
 
 **Video demo:** [Watch the YouTube walkthrough](https://youtu.be/yNMFFqbQHEk)
 
+## See it working
+
+The first screen opens with a one-sentence problem statement and a three-step quick tour. Each step ends in a live numerical result computed in the page, and the tour bar stays pinned while you scroll. Every image below is a capture of this interface; none is a mock-up.
+
+[![OrbitLab first screen with the quick tour completed and the live arrival result](docs/screenshot-quick-tour.png)](docs/screenshot-quick-tour.png)
+
+*First screen after the three tour steps: the Mars window is loaded, the best Lambert cell is inspected and the arrival is integrated independently to a 2.592 m miss.*
+
+[![Lambert porkchop plot beside the trajectory plot, with the independent arrival check](docs/screenshot-lambert-arrival-check.png)](docs/screenshot-lambert-arrival-check.png)
+
+*Step 3 in place: the Lambert grid, the selected cell (depart day 672.41, 304.80 day flight, 6.714 km/s total dv) and the independent RK45 arrival check beneath it.*
+
+[![Orbital Transfer and Propulsion Laboratory](docs/screenshot-transfer-lab.png)](docs/screenshot-transfer-lab.png)
+
+*The transfer laboratory: Hohmann versus bi-elliptic comparison, the 11.94 crossover verdict and the scaled transfer geometry.*
+
+**Judge path:** open the live demo, then press **Find a Mars launch window**, **Inspect the best cell** and **Verify the arrival**. The pinned bar reports `Arrival verified: miss 2.592 m; relative 1.14e-11` after 780 of 780 Lambert cells are solved, in about 15 seconds and without reading this page.
+
 ## Try it in five seconds
 
 | Showcase | Inspect |
@@ -56,7 +74,7 @@ Node.js 22 or newer is sufficient for the test runner:
 node --test --test-reporter=spec
 ```
 
-The suite has **396 passing tests**: 178 engine, regression and export checks, 77 DOM runtime checks, 136 transfer-lab engine checks, and five repository/content checks. DOM tests evaluate the actual HTML and scripts in a small browser contract fixture. They cover every bound control, all presets and windows, animation cleanup, keyboard inspection, letterboxed SVG coordinates, exports, J2 applicability and blocked browser storage. `tests/browser-audit.cjs` additionally drives headless Chromium over CDP (no dependencies, not part of `node --test`) to confirm zero console errors, zero page exceptions, zero external requests, zero horizontal overflow and no undersized interactive targets at desktop and mobile viewports.
+The suite has **401 passing tests**: 178 engine, regression and export checks, 80 DOM runtime checks, 136 transfer-lab engine checks, and seven repository/content checks. DOM tests evaluate the actual HTML and scripts in a small browser contract fixture. They cover every bound control, all presets and windows, animation cleanup, keyboard inspection, letterboxed SVG coordinates, exports, J2 applicability and blocked browser storage. `tests/browser-audit.cjs` additionally drives headless Chromium over CDP (no dependencies, not part of `node --test`) to confirm zero console errors, zero page exceptions, zero external requests, zero horizontal overflow and no undersized interactive targets at desktop and mobile viewports.
 
 Syntax verification:
 
@@ -88,6 +106,7 @@ All internal units are meters, seconds, meters/second, kilograms and radians. Ex
 | `app.js` | Mission controls, numerical evidence, SVG plots, inspection and exports |
 | `lab.js` | Comparator controls, normalized delta-v chart, transfer geometry, audit and bookmark UI |
 | `index.html`, `style.css` | Responsive workbench and two themes |
+| `docs/` | 1200x630 social preview and README screenshots captured from the interface |
 | `test.js`, `regressions.test.js` | Analytic, numerical and export tests |
 | `transferlab.test.js` | Transfer-lab engine identities, validation, missions and export checks |
 | `ui.test.js`, `lab.test.js`, `tests/dom-harness.cjs` | Shipped-script DOM runtime verification |

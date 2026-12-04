@@ -14,7 +14,9 @@
     scrub: 0,
     playing: false,
     timer: null,
-    cell: { departureIndex: 0, flightIndex: 0 }
+    cell: { departureIndex: 0, flightIndex: 0 },
+    tourStep: '',
+    tourKey: ''
   };
 
   var data = {
@@ -359,6 +361,7 @@
     $('j2-toggle').setAttribute('aria-checked', data.propagation.j2Enabled ? 'true' : 'false');
     $('j2-toggle').querySelector('.switch-text').textContent = data.preset.mu !== C.MU_EARTH ? 'Solar point mass' : data.propagation.j2Enabled ? 'On (J2 = 1.0826e-3)' : 'Off (two-body)';
     doc.querySelectorAll('[data-mission]').forEach(function (button) { button.setAttribute('aria-pressed', button.dataset.mission === state.presetId ? 'true' : 'false'); });
+    renderTour();
   }
   function selectMission(id) {
     var preset = O.PRESETS.find(function (p) { return p.id === id; });
@@ -381,6 +384,45 @@
       state.verifiedKey = state.presetId + ':' + state.windowPreset + ':' + state.cell.departureIndex + ':' + state.cell.flightIndex;
       box.textContent = (relativeMiss < 1e-7 ? 'Arrival verified' : 'Inspect arrival residual') + ': miss ' + num(miss, 3) + ' m; relative ' + sci(relativeMiss, 2) + '; ' + prop.steps + ' independent RK45 steps.';
     } catch (error) { state.verifiedKey = ''; box.textContent = 'Verification: ' + error.message; }
+  }
+
+  /* Judge quick tour: three guided steps that end in a live, independently integrated result. */
+  var TOUR_MISSION = 'earth-mars-rendezvous';
+  function renderTour() {
+    var onTour = state.presetId === TOUR_MISSION && state.windowPreset === 'earth-mars';
+    var done = { window: onTour, grid: onTour && state.tourKey === state.presetId + ':' + state.windowPreset, verify: onTour && !!state.verifiedKey };
+    doc.querySelectorAll('[data-tour]').forEach(function (button) {
+      var step = button.dataset.tour;
+      button.setAttribute('aria-current', state.tourStep === step ? 'step' : 'false');
+      button.classList.toggle('tour-step-done', !!done[step]);
+    });
+  }
+  function scrollTourTarget(id) {
+    var target = $(id);
+    if (!target || typeof target.scrollIntoView !== 'function') return;
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    try { target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }); } catch (error) { target.scrollIntoView(); }
+  }
+  function runTourStep(step) {
+    if (state.presetId !== TOUR_MISSION || state.windowPreset !== 'earth-mars') selectMission(TOUR_MISSION);
+    var grid = data.porkchop, box = $('tour-readout');
+    var best = grid.optimal || cellAt(grid, state.cell.departureIndex, state.cell.flightIndex);
+    state.tourStep = step;
+    if (step === 'window') {
+      var solved = grid.cells.filter(function (c) { return c.converged; }).length;
+      box.textContent = 'Step 1: ' + solved + ' of ' + grid.cells.length + ' Lambert cells solved for the Mars window. Lowest total dv ' + num(grid.minimumTotalDv / 1000, 3) + ' km/s.';
+    } else if (step === 'grid') {
+      state.tourKey = state.presetId + ':' + state.windowPreset;
+      box.textContent = best && best.converged
+        ? 'Step 2: best cell departs on day ' + num(best.departureDay, 2) + ', flies ' + num(best.timeOfFlightDay, 2) + ' days and needs ' + num(best.totalDv, 1) + ' m/s total dv. Arrow keys move the crosshair.'
+        : 'Step 2: no converged Lambert cell is selected. Move the crosshair to a shaded cell.';
+      scrollTourTarget('porkchop-panel');
+    } else {
+      verifySelectedTransfer();
+      box.textContent = 'Step 3: ' + $('lambert-check').textContent;
+      scrollTourTarget('porkchop-panel');
+    }
+    renderTour();
   }
 
   function updateReference() {
@@ -1251,6 +1293,7 @@
       if (state.verifiedKey && (state.cell.departureIndex !== prevDi || state.cell.flightIndex !== prevFi)) {
         state.verifiedKey = '';
         $('lambert-check').textContent = 'Select a grid cell, then verify its arrival independently.';
+        renderTour();
       }
     }
 
@@ -1529,6 +1572,9 @@
       button.addEventListener('click', function () { selectMission(button.dataset.mission); });
     });
     $('verify-lambert').addEventListener('click', verifySelectedTransfer);
+    doc.querySelectorAll('[data-tour]').forEach(function (button) {
+      button.addEventListener('click', function () { runTourStep(button.dataset.tour); });
+    });
     $('trajectory-svg').addEventListener('keydown', function (event) {
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') return;
       event.preventDefault(); stopAnimation();
@@ -1553,6 +1599,7 @@
       updateHero();
       renderPorkchop();
       updateReference();
+      renderTour();
     });
     $('j2-toggle').addEventListener('click', function () {
       state.j2 = !state.j2;

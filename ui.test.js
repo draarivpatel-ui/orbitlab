@@ -199,3 +199,44 @@ test('print output hides interactive disclosure widgets', () => {
   assert.match(print, /details \{ display: none !important; \}/);
   assert.match(print, /\.lab-controls, #lab-run-tests \{ display: none !important; \}/);
 });
+
+test('the judge quick tour sits above the mission cards with three ordered steps and a live readout', () => {
+  const h = app(), html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  const tour = html.indexOf('class="quick-tour"'), cards = html.indexOf('class="showcase-grid"');
+  assert.ok(tour > 0 && tour < cards, 'quick tour must precede the mission cards');
+  assert.deepEqual(h.document.querySelectorAll('[data-tour]').map(b => b.dataset.tour), ['window', 'grid', 'verify']);
+  assert.equal(h.node('tour-readout').textContent, 'Pick a step to begin.');
+  const css = fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
+  assert.match(css, /\.tour-step \{[^}]*min-height: 44px/);
+});
+
+test('quick tour steps load the Mars window, inspect the best cell and verify the arrival', () => {
+  const h = app();
+  h.node('tour-window').click();
+  assert.equal(h.node('preset-select').value, 'earth-mars-rendezvous'); assert.equal(h.node('window-select').value, 'earth-mars');
+  assert.match(h.node('tour-readout').textContent, /^Step 1: 780 of 780 Lambert cells solved for the Mars window\. Lowest total dv 6\.71\d km\/s\.$/);
+  assert.equal(h.node('tour-window').getAttribute('aria-current'), 'step'); assert.ok(h.node('tour-window').classList.contains('tour-step-done'));
+  assert.ok(!h.node('tour-verify').classList.contains('tour-step-done'));
+  h.node('tour-grid').click();
+  assert.match(h.node('tour-readout').textContent, /^Step 2: best cell departs on day \d/);
+  assert.equal(h.node('tour-grid').getAttribute('aria-current'), 'step'); assert.equal(h.node('tour-window').getAttribute('aria-current'), 'false');
+  h.node('tour-verify').click();
+  const check = h.node('lambert-check').textContent;
+  assert.match(check, /^Arrival verified: miss [\d.,]+ m; relative [\de.-]+; \d+ independent RK45 steps\.$/);
+  assert.equal(h.node('tour-readout').textContent, 'Step 3: ' + check);
+  assert.ok(h.node('tour-verify').classList.contains('tour-step-done'));
+  assert.equal(h.errors.length, 0);
+});
+
+test('quick tour proof resets when the crosshair, launch window or mission changes', () => {
+  const h = app();
+  for (const id of ['tour-window', 'tour-grid', 'tour-verify']) h.node(id).click();
+  h.event(hit(h.node('porkchop-svg')), 'keydown', { key: 'ArrowRight' });
+  assert.ok(!h.node('tour-verify').classList.contains('tour-step-done'));
+  h.node('window-select').value = 'leo-geo'; h.event(h.node('window-select'), 'change');
+  for (const id of ['tour-window', 'tour-grid', 'tour-verify']) assert.ok(!h.node(id).classList.contains('tour-step-done'), id);
+  h.document.querySelector('[data-mission="leo-geo-comms"]').click();
+  h.node('tour-verify').click();
+  assert.equal(h.node('preset-select').value, 'earth-mars-rendezvous');
+  assert.match(h.node('tour-readout').textContent, /^Step 3: Arrival verified: miss/);
+});

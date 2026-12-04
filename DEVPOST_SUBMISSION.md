@@ -12,6 +12,8 @@ Orbital mechanics is often presented as either a simplified animation or a black
 
 OrbitLab is a static, offline astrodynamics console. It includes five one-click mission showcases: a geostationary transfer, a Sun synchronous orbit, a Molniya ellipse, a Mars launch window, and a bi-elliptic maneuver comparison. Each view connects plots, maneuver budgets, tables, solver telemetry, and reference orbit exports.
 
+A three-step quick tour on the first screen walks from the Mars launch window to an independently verified arrival, with each live result shown in a bar that stays pinned while the page scrolls.
+
 The Lambert porkchop grids can be inspected with keyboard control. A selected cell can be verified by propagating the departure with an independent adaptive RK45 integrator and measuring the arrival miss. A transfer and propulsion laboratory compares Hohmann and finite-apsis bi-elliptic transfers, prices plane changes, applies the Tsiolkovsky rocket equation, exports checksummed audits, and runs physics self-tests inside the page.
 
 ## How we built it
@@ -45,4 +47,4 @@ Next steps are real ephemerides for departure dates, finite-thrust propagation, 
 
 ## Assistance disclosure
 
-Automated coding assistants helped draft and refine portions of the project documentation, including this submission copy. The maintainer reviewed, edited, and tested the final work.
+Automated coding assistants helped draft and refine portions of the project's interface code and documentation, including the quick tour and this submission copy. The maintainer reviewed, edited, and tested the final work.
